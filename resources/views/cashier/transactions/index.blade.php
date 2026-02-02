@@ -59,11 +59,13 @@
                 <div>Cashier    : {{ Auth::user()->name }}</div>
             </div>
             <div class="receipt-customer receipt-info">
-                <div>Customer  : <strong>{{ $trxHeader->customer_name }}</strong></div>
+                <div>Name    : <strong>{{ $trxHeader->customer_name }}</strong></div>
+                <div>Address : {{ $trxHeader->customer_address }}</div>
+                <div>ID No.  : {{ $trxHeader->customer_id_type }} - {{ $trxHeader->customer_identity_no }}</div>
                 @if($trxHeader->customer_type == 'CORPORATE' && $trxHeader->representative_name)
-                    <div>PIC : {{ $trxHeader->representative_name }}</div>
+                    <div>PIC     : {{ $trxHeader->representative_name }}</div>
                 @endif
-                <div>Country   : {{ $trxHeader->customer_country }}</div>
+                <div>Country : {{ $trxHeader->customer_country }}</div>
             </div>
             <table class="receipt-table">
                 <thead>
@@ -94,6 +96,21 @@
                     <span>Rp {{ number_format($grandTotal) }}</span>
                 </div>
             </div>
+            {{-- AREA TANDA TANGAN --}}
+            <div style="margin-top: 20px; display: flex; justify-content: space-between; font-size: 10px;">
+                <div style="text-align: center; width: 45%;">
+                    <div style="margin-bottom: 40px;">Customer</div> <div style="border-top: 1px solid #000; width: 90%; margin: 0 auto; padding-top: 2px;">
+                        {{ \Illuminate\Support\Str::limit($trxHeader->customer_name, 15) }}
+                    </div>
+                </div>
+
+                <div style="text-align: center; width: 45%;">
+                    <div style="margin-bottom: 40px;">CS / Cashier</div> <div style="border-top: 1px solid #000; width: 90%; margin: 0 auto; padding-top: 2px;">
+                        {{ Auth::user()->name }}
+                    </div>
+                </div>
+            </div>
+            {{-- END AREA TANDA TANGAN --}}
             <div class="receipt-footer">
                 <p>Transaksi ini dilakukan dibawah Threshold / Equivalent USD 25.000, Jika melebihi Equivalent USD 25.000 Wajib melampirkan surat</p>
                 <p>Sebelum meninggalkan counter, harap mintalah nota dan hitung uang anda. Kami tidak melayani pengaduan setelah meninggalkan counter.</p>
@@ -253,7 +270,6 @@
                                         <option value="PASPOR">PASPOR</option>
                                         <option value="SIM">SIM</option>
                                         <option value="KITAS">KITAS</option>
-                                        <option value="KITAS">Lainnya</option>
                                     </optgroup>
                                 </template>
                                 <template x-if="custType == 'CORPORATE'">
