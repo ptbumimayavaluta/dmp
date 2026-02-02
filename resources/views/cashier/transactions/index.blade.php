@@ -253,6 +253,7 @@
                                         <option value="PASPOR">PASPOR</option>
                                         <option value="SIM">SIM</option>
                                         <option value="KITAS">KITAS</option>
+                                        <option value="KITAS">Lainnya</option>
                                     </optgroup>
                                 </template>
                                 <template x-if="custType == 'CORPORATE'">
