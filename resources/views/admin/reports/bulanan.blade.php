@@ -136,7 +136,7 @@
 
         {{-- HEADER SURAT (HANYA MUNCUL DI PRINT) --}}
         <div class="print-header">
-            <h1 class="text-2xl font-bold uppercase">PT. CILI BALI LESTARI</h1>
+            <h1 class="text-2xl font-bold uppercase">PT. DINAR MITRA PRATAMA</h1>
             <p class="text-sm">Authorized Money Changer</p>
             <hr class="my-2 border-black">
             <h2 class="text-xl font-bold mt-2">LAPORAN MUTASI BULANAN</h2>

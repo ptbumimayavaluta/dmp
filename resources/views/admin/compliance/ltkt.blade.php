@@ -80,7 +80,7 @@
         
         {{-- HEADER CETAK (KHUSUS PRINT) --}}
         <div class="print-header">
-            <h1 class="text-xl font-bold uppercase">PT. CILI BALI LESTARI</h1>
+            <h1 class="text-xl font-bold uppercase">PT. DINAR MITRA PRATAMA</h1>
             <h2 class="text-lg font-bold mt-1">LAPORAN TRANSAKSI KEUANGAN TUNAI (LTKT)</h2>
             <p class="text-sm">Periode: {{ date('F Y', mktime(0, 0, 0, $month, 1, $year)) }}</p>
         </div>

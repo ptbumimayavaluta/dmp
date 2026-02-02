@@ -111,7 +111,7 @@
         
         {{-- Header Cetak --}}
         <div class="print-header">
-            <h1 style="font-size: 18px; font-weight: bold; margin: 0; text-transform: uppercase;">PT. CILI BALI LESTARI</h1>
+            <h1 style="font-size: 18px; font-weight: bold; margin: 0; text-transform: uppercase;">PT. DINAR MITRA PRATAMA</h1>
             <p style="margin: 0; font-size: 12px;">Authorized Money Changer</p>
             <hr style="border: 0; border-top: 2px solid black; margin: 10px 0;">
             <h2 style="font-size: 16px; font-weight: bold; margin: 0;">LAPORAN ARUS KAS HARIAN (FISIK RUPIAH)</h2>

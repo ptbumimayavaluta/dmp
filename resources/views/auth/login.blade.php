@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" href="{{ asset('img/cbl.png') }}" type="image/png">
-    <title>PT. CILI BALI LESTARI</title>
+    <link rel="icon" href="{{ asset('img/dmp.png') }}" type="image/png">
+    <title>PT. DINAR MITRA PRATAMA</title>
     <script src="https://cdn.tailwindcss.com"></script>
     
     <script>
@@ -12,8 +12,8 @@
             theme: {
                 extend: {
                     colors: {
-                        primary: '#0376fa',  // Deep Blue
-                        secondary: '#D4AF37', // Gold/Bronze
+                        primary: '#6f0380',
+                        secondary: '#D4AF37',
                     },
                     fontFamily: {
                         sans: ['Inter', 'sans-serif'],
@@ -44,9 +44,9 @@
 
         <div class="relative z-10 text-center">
             <div class="w-32 h-32 bg-white/10 rounded-full flex items-center justify-center mx-auto mb-6 backdrop-blur-sm border border-white/20 shadow-2xl">
-                <img src="{{ asset('img/cbl.png') }}" alt="Logo CBL" class="w-20 h-20 object-contain drop-shadow-lg">
+                <img src="{{ asset('img/dmp.png') }}" alt="Logo dmp" class="w-20 h-20 object-contain drop-shadow-lg">
             </div>
-            <h2 class="text-3xl font-bold tracking-wide mb-2">PT. CILI BALI LESTARI</h2>
+            <h2 class="text-3xl font-bold tracking-wide mb-2">PT. DINAR MITRA PRATAMA</h2>
             <p class="text-blue-200 text-sm tracking-widest uppercase border-t border-blue-200/30 pt-4 mt-2 inline-block">Authorized Money Changer</p>
         </div>
 
@@ -61,7 +61,7 @@
             
             <div class="text-center md:text-left">
                 <div class="md:hidden flex justify-center mb-4">
-                    <img src="{{ asset('img/cbl.png') }}" alt="Logo" class="h-16 w-auto">
+                    <img src="{{ asset('img/dmp.png') }}" alt="Logo" class="h-16 w-auto">
                 </div>
                 <h2 class="text-3xl font-extrabold text-gray-900">Selamat Datang</h2>
                 <p class="mt-2 text-sm text-gray-500">Silakan login akun Anda untuk melanjutkan.</p>
@@ -148,7 +148,7 @@
                     </div>
                 </div>
                 <div class="mt-6 text-center text-xs text-gray-400">
-                    &copy; 2025 PT. CILI BALI LESTARI. All rights reserved.
+                    &copy; 2025 PT. DINAR MITRA PRATAMA. All rights reserved.
                 </div>
             </div>
         </div>

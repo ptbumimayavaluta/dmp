@@ -49,7 +49,7 @@
         @if($printNota && $trxHeader)
         <div style="padding: 10px;">
             <div class="receipt-header">
-                <img src="{{ asset('img/cbl.png') }}" alt="Logo" style="max-height: 50px; width: auto; margin: 0 auto 5px auto; display: block;">
+                <img src="{{ asset('img/dmp.png') }}" alt="Logo" style="max-height: 50px; width: auto; margin: 0 auto 5px auto; display: block;">
                 <h1 class="receipt-title">{{ $trxHeader->branch->name ?? 'MONEY CHANGER' }}</h1>
                 <p>{{ $trxHeader->branch->address ?? 'Alamat Cabang' }}</p>
             </div>
