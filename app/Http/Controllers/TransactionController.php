@@ -60,6 +60,7 @@ class TransactionController extends Controller
         // -----------------------------------------------------------------------
 
         // 3. Ambil Histori Transaksi Hari Ini
+        // [UPDATE] Menggunakan orderBy ID DESC agar nota yang baru diinput (meski backdate) tampil paling atas
         $todayTransactions = Transaction::select(
                 'id', 'shift_id', 'branch_id', 'no_nota', 'transaction_code', 
                 'customer_name', 'customer_country', 'customer_address', 
@@ -70,11 +71,10 @@ class TransactionController extends Controller
             )
             ->with('branch:id,name,address') 
             ->where('shift_id', $shiftId)
-            ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc') 
             ->get();
 
         // 4. Data Pelanggan Lama (Autocomplete Lengkap)
-        // [FIXED] Mengambil semua kolom & memperbaiki syntax error
         $existingCustomers = Transaction::select(
                         'customer_name', 'customer_identity_no', 'customer_id_type', 
                         'customer_address', 'customer_job', 'customer_country',
@@ -86,7 +86,7 @@ class TransactionController extends Controller
                     ->orderBy('created_at', 'desc') 
                     ->get()
                     ->unique('customer_identity_no')
-                    ->values(); // Reset index array agar bersih saat jadi JSON
+                    ->values(); 
 
         $sessionData = session()->all(); 
 
@@ -98,7 +98,11 @@ class TransactionController extends Controller
      */
     public function store(Request $request)
     {
-        // 1. VALIDASI
+        // [FIX TIMEZONE] Paksa waktu server jadi WITA untuk request ini
+        // Ini memperbaiki masalah jam 4.16 (UTC) menjadi 12.16 (WITA)
+        date_default_timezone_set('Asia/Makassar');
+
+        // 1. VALIDASI INPUT
         $rules = [
             'items' => 'required|array|min:1',
             'items.*.currency_code' => 'required|exists:currencies,code',
@@ -110,7 +114,6 @@ class TransactionController extends Controller
             'customer_identity_no' => 'required|string',
             'customer_id_type' => 'required|string',
             
-            // Validasi Tipe Nasabah
             'customer_type' => 'required|in:INDIVIDUAL,CORPORATE',
             'customer_dob'  => 'required|date', 
             
@@ -132,7 +135,7 @@ class TransactionController extends Controller
 
         $request->validate($rules);
 
-        // ... (LOGIKA CEK DTTOT TETAP SAMA) ...
+        // 2. CEK DTTOT (TERORIS)
         $cleanName = strtoupper($request->customer_name);
         try {
             $dttotMatch = DttotList::where('name', 'LIKE', '%'.$cleanName.'%')->first();
@@ -145,7 +148,15 @@ class TransactionController extends Controller
             }
         } catch (\Exception $e) { }
 
+        // 3. GENERATE NO NOTA
         $noNota = $request->no_nota ? strtoupper($request->no_nota) : 'INV-' . strtoupper(Str::random(6));
+
+        // [FIX TANGGAL & JAM] 
+        // Gabungkan Tanggal Inputan + Jam Sekarang (WITA)
+        // Jika tidak ada input tanggal, pakai waktu sekarang full WITA.
+        $customDate = $request->transaction_date 
+            ? $request->transaction_date . ' ' . date('H:i:s') 
+            : date('Y-m-d H:i:s');
 
         DB::beginTransaction();
         try {
@@ -158,9 +169,11 @@ class TransactionController extends Controller
                 $totalIDR = $item['amount_foreign'] * $item['rate'];
                 $totalIDRAll += $totalIDR;
 
+                // Generate TRX Code unik
                 do { $trxCode = 'TRX-' . strtoupper(Str::random(6)); } 
                 while (Transaction::where('transaction_code', $trxCode)->exists());
 
+                // [PENTING] SIMPAN KE DATABASE (Create awal biarkan default)
                 $transaction = Transaction::create([
                     'transaction_code' => $trxCode,
                     'branch_id' => $branchId, 
@@ -173,18 +186,15 @@ class TransactionController extends Controller
                     'total_idr' => $totalIDR,
                     'no_nota' => $noNota,
                     
-                    // --- PENYIMPANAN DATA NASABAH (LENGKAP) ---
+                    // --- DATA NASABAH ---
                     'customer_type' => $request->customer_type, 
-                    
                     'customer_name' => strtoupper($request->customer_name),
                     'customer_identity_no' => strtoupper($request->customer_identity_no),
                     'customer_id_type' => strtoupper($request->customer_id_type),
                     
-                    // Gender: Null jika Korporasi
                     'customer_gender' => $request->customer_type == 'INDIVIDUAL' ? $request->customer_gender : null,
                     'customer_dob' => $request->customer_dob,
                     
-                    // Data Pengurus (PIC) - Hanya jika Korporasi
                     'representative_name' => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_name) : null,
                     'representative_id_type' => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_id_type) : null,
                     'representative_id_no' => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_id_no) : null,
@@ -198,6 +208,15 @@ class TransactionController extends Controller
                     'payment_method' => $request->payment_method,
                     'bank_account_id' => ($request->payment_method == 'TRANSFER') ? $request->bank_account_id : null,
                 ]);
+
+                // [FIX FINAL] UPDATE TANGGAL SECARA PAKSA (HARD UPDATE)
+                // Bypass eloquent, tembak langsung ke table transactions
+                DB::table('transactions')
+                    ->where('id', $transaction->id)
+                    ->update(['created_at' => $customDate]);
+
+                // Refresh data agar variabel $transaction memegang tanggal yang baru untuk jurnal
+                $transaction = Transaction::find($transaction->id);
 
                 AccountingService::recordTransaction($transaction);
             }

@@ -388,8 +388,8 @@ class MutationController extends Controller
     }
 
     private function calculateForexMutation($transactions, $checkpointStocks, $checkpointDate, $periodStart, $periodEnd, $branchId) {
-        $customOrder = ['USD', 'AUD', 'EUR', 'GBP', 'CHF', 'JPY', 'SGD', 'CAD', 'MYR', 'NZD', 'HKD', 'CNY', 'BND', 'SAR', 'AED', 'THB', 'PHP', 'SEK', 'NOK', 'DKK', 'KRW', 'TWD'];
-        $currencies = Currency::where('is_active', 1)->get()->sortBy(fn($m) => array_search($m->code, $customOrder) === false ? 999 : array_search($m->code, $customOrder));
+        $currencies = Currency::where('is_active', 1)->orderBy('id', 'asc')->get();
+
         $report = [];
         foreach($currencies as $curr) {
             $code = $curr->code;
@@ -397,8 +397,11 @@ class MutationController extends Controller
             $qtyAwal = $stockData['qty'];
             $rateModal = $stockData['rate'];
 
+            // Logika Rollover Stok (Mundur ke belakang jika filter date > checkpoint opname)
             if (Carbon::parse($periodStart)->format('Y-m-d') > $checkpointDate) {
-                $prevStockTrx = Transaction::where('currency', $code)->whereDate('created_at', '>=', $checkpointDate)->where('created_at', '<', $periodStart);
+                $prevStockTrx = Transaction::where('currency', $code)
+                                ->whereDate('created_at', '>=', $checkpointDate)
+                                ->where('created_at', '<', $periodStart);
                 if($branchId) $prevStockTrx->where('branch_id', $branchId);
                 
                 $qtyPrevBuy = (clone $prevStockTrx)->where('type', 'buy')->sum('amount_foreign');
@@ -413,17 +416,28 @@ class MutationController extends Controller
                 $qtyAwal = $qtyAwal + $qtyPrevBuy - $qtyPrevSell;
             }
 
+            // Hitung Mutasi Periode Ini
             $valStartItem = $qtyAwal * $rateModal;
+            
+            // Filter transaksi berdasarkan mata uang loop saat ini
             $trxCurr = $transactions->where('currency', $code);
+            
             $beliQty = $trxCurr->where('type', 'buy')->sum('amount_foreign');
             $beliIdr = $trxCurr->where('type', 'buy')->sum('total_idr');
             $jualQty = $trxCurr->where('type', 'sell')->sum('amount_foreign');
             $jualIdr = $trxCurr->where('type', 'sell')->sum('total_idr');
 
             $qtyAkhir = $qtyAwal + $beliQty - $jualQty;
+            
+            // Average Rate Calculation (Metode Average)
             $avgRate = $rateModal; 
-            if ($beliQty > 0) { $avgRate = (($qtyAwal * $rateModal) + $beliIdr) / ($qtyAwal + $beliQty); }
+            if ($beliQty > 0) { 
+                $avgRate = (($qtyAwal * $rateModal) + $beliIdr) / ($qtyAwal + $beliQty); 
+            }
+            
             $valEndItem = $qtyAkhir * $avgRate;
+            
+            // Profit Gross (Harga Jual Total - (Qty Jual * Modal Rata2))
             $profit = $jualIdr - ($jualQty * $avgRate); 
 
             $report[] = [

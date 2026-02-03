@@ -8,26 +8,101 @@
         #receipt-area { display: none; }
 
         @media print {
-            body * { visibility: hidden; }
-            #receipt-area, #receipt-area * { visibility: visible; }
+            /* Sembunyikan elemen web biasa */
+            body * { visibility: hidden; height: 0; overflow: hidden; }
+            
+            /* Tampilkan Area Nota */
+            #receipt-area, #receipt-area * { 
+                visibility: visible; 
+                height: auto;
+                /* PAKSA HURUF BIASA (TIDAK BOLD) */
+                font-weight: normal !important; 
+                color: black !important;
+            }
+
             #receipt-area {
                 display: block !important;
-                position: absolute; left: 0; top: 0; width: 100%;
-                font-family: 'Courier New', Courier, monospace;
-                color: black; font-size: 12px; line-height: 1.2;
+                position: absolute; 
+                left: 0; 
+                top: 0;
+                
+                /* --- SETTINGAN BARU: AUTO ADJUST --- */
+                width: 100%;      /* Memenuhi lebar kertas apa saja (A4/Struk) */
+                max-width: none;  /* HAPUS batasan lebar */
+                margin: 0;        /* Reset margin */
+                padding: 0;       /* Reset padding */
+                
+                font-family: 'Courier New', Courier, monospace; /* Font mesin ketik agar rapi */
+                font-size: 12px;  /* Ukuran font standar */
+                line-height: 1.2;
             }
-            @page { size: auto; margin: 0mm; }
-            .receipt-header { text-align: center; margin-bottom: 10px; border-bottom: 1px dashed #000; padding-bottom: 5px; }
-            .receipt-title { font-size: 16px; font-weight: bold; margin: 0; }
-            .receipt-info { font-size: 10px; margin-bottom: 5px; }
-            .receipt-customer { border-bottom: 1px dashed #000; margin-bottom: 5px; padding-bottom: 5px; }
-            .receipt-table { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
-            .receipt-table th { text-align: left; border-bottom: 1px dashed #000; }
-            .receipt-table td { padding: 2px 0; }
+
+            /* Settingan Kertas Printer */
+            @page { 
+                size: auto;   /* Ikuti ukuran kertas yang dipilih di Driver Printer */
+                margin: 5mm;  /* Beri jarak aman 5mm dari tepian kertas */
+            }
+            
+            /* CSS Helper untuk Print */
+            .receipt-header { 
+                text-align: center; 
+                margin-bottom: 15px; 
+                border-bottom: 1px dashed #000; 
+                padding-bottom: 10px; 
+            }
+            
+            .receipt-title { 
+                font-size: 18px; /* Judul lebih besar sedikit */
+                margin: 0; 
+                font-weight: normal !important; 
+                text-transform: uppercase;
+            }
+            
+            .receipt-info { margin-bottom: 10px; }
+            
+            .receipt-customer { 
+                border-bottom: 1px dashed #000; 
+                margin-bottom: 10px; 
+                padding-bottom: 10px; 
+            }
+            
+            .receipt-table { 
+                width: 100%; 
+                border-collapse: collapse; 
+                margin-bottom: 10px; 
+            }
+            
+            /* Table Header & Cell */
+            .receipt-table th { 
+                text-align: left; 
+                border-bottom: 1px dashed #000; 
+                padding: 5px 0;
+                font-weight: normal !important; 
+            }
+            
+            .receipt-table td { 
+                padding: 5px 0; 
+                vertical-align: top; 
+                font-weight: normal !important; 
+            }
+            
             .text-right { text-align: right; }
-            .font-bold { font-weight: bold; }
-            .dashed-top { border-top: 1px dashed #000; padding-top: 5px; }
-            .receipt-footer { text-align: center; margin-top: 10px; font-size: 10px; }
+            
+            .dashed-top { 
+                border-top: 1px dashed #000; 
+                padding-top: 10px; 
+                margin-top: 5px;
+            }
+            
+            .receipt-footer { 
+                text-align: center; 
+                margin-top: 20px; 
+                font-size: 10px; 
+                font-style: italic;
+            }
+            
+            /* Matikan class bold bawaan tailwind saat print */
+            .font-bold { font-weight: normal !important; }
         }
     </style>
 
@@ -70,7 +145,7 @@
             <table class="receipt-table">
                 <thead>
                     <tr>
-                        <th style="width: 40%;">Curr</th>
+                        <th style="width: 40%;">Currency</th>
                         <th style="width: 25%; text-align:right;">Rate</th>
                         <th style="width: 35%; text-align:right;">Total</th>
                     </tr>
@@ -112,8 +187,8 @@
             </div>
             {{-- END AREA TANDA TANGAN --}}
             <div class="receipt-footer">
-                <p>Transaksi ini dilakukan dibawah Threshold / Equivalent USD 25.000, Jika melebihi Equivalent USD 25.000 Wajib melampirkan surat</p>
-                <p>Sebelum meninggalkan counter, harap mintalah nota dan hitung uang anda. Kami tidak melayani pengaduan setelah meninggalkan counter.</p>
+                <p>"Transaksi ini dilakukan dibawah Threshold / Equivalent USD 25.000, Jika melebihi Equivalent USD 25.000 Wajib melampirkan surat"</p>
+                <p>"Sebelum meninggalkan counter, harap mintalah nota dan hitung uang anda. Kami tidak melayani pengaduan setelah meninggalkan counter"</p>
             </div>
         </div>
         @endif
@@ -187,7 +262,10 @@
 
         <div class="flex items-center gap-3">
             <div>
-                <input type="date" value="{{ date('Y-m-d') }}" class="border border-gray-300 rounded p-1.5 text-xs font-bold text-gray-700 bg-white shadow-sm cursor-pointer h-9">
+                <input type="date" 
+                    value="{{ date('Y-m-d') }}" 
+                    onchange="document.getElementById('hiddenDate').value = this.value"
+                    class="border border-gray-300 rounded p-1.5 text-xs font-bold text-gray-700 bg-white shadow-sm cursor-pointer h-9">
             </div>
             <form action="{{ route('transaction.endShift') }}" method="POST" id="endShiftForm">
                 @csrf
@@ -202,6 +280,7 @@
     {{-- FORMULIR UTAMA --}}
     <form action="{{ route('transaction.store') }}" method="POST" id="transactionForm" class="no-print">
         @csrf
+        <input type="hidden" name="transaction_date" id="hiddenDate" value="{{ date('Y-m-d') }}">
         
         {{-- CARD 1: DATA NASABAH (STEP 1) --}}
         <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-6 overflow-hidden">
@@ -270,6 +349,7 @@
                                         <option value="PASPOR">PASPOR</option>
                                         <option value="SIM">SIM</option>
                                         <option value="KITAS">KITAS</option>
+                                        <option value="Lainnya">Lainnya</option>
                                     </optgroup>
                                 </template>
                                 <template x-if="custType == 'CORPORATE'">
