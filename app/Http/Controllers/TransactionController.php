@@ -98,8 +98,7 @@ class TransactionController extends Controller
      */
     public function store(Request $request)
     {
-        // [FIX TIMEZONE] Paksa waktu server jadi WITA untuk request ini
-        // Ini memperbaiki masalah jam 4.16 (UTC) menjadi 12.16 (WITA)
+        // [FIX TIMEZONE] Paksa waktu server jadi WITA
         date_default_timezone_set('Asia/Makassar');
 
         // 1. VALIDASI INPUT
@@ -115,7 +114,7 @@ class TransactionController extends Controller
             'customer_id_type' => 'required|string',
             
             'customer_type' => 'required|in:INDIVIDUAL,CORPORATE',
-            'customer_dob'  => 'required|date', 
+            'customer_dob'  => 'nullable|date', 
             
             'source_of_funds' => 'required|string',
             'transaction_purpose' => 'required|string',
@@ -153,15 +152,36 @@ class TransactionController extends Controller
 
         // [FIX TANGGAL & JAM] 
         // Gabungkan Tanggal Inputan + Jam Sekarang (WITA)
-        // Jika tidak ada input tanggal, pakai waktu sekarang full WITA.
         $customDate = $request->transaction_date 
             ? $request->transaction_date . ' ' . date('H:i:s') 
             : date('Y-m-d H:i:s');
 
         DB::beginTransaction();
         try {
-            $shiftId = session('shift_id');
-            $branchId = session('branch_id');
+            // ============================================================
+            // [UPDATE UTAMA: LOGIKA ANTI NYASAR]
+            // ============================================================
+            
+            // 1. Cari Shift Kasir yang BENAR-BENAR SEDANG OPEN di Database saat ini
+            $activeShift = Shift::where('user_id', Auth::id())
+                            ->where('branch_id', session('branch_id')) 
+                            ->where('status', 'open')
+                            ->latest('id')
+                            ->first();
+
+            // 2. Cegah Error jika Shift belum dibuka atau sesi habis
+            if (!$activeShift) {
+                return back()->with('error', 'ERROR: Shift Belum Dibuka! Silakan kembali ke Dashboard dan klik "Open Shift".');
+            }
+
+            // 3. PAKSA gunakan ID Shift yang aktif ini (Apapun tanggal inputannya)
+            $shiftId = $activeShift->id;
+            $branchId = $activeShift->branch_id; 
+            
+            // ============================================================
+            // [AKHIR UPDATE]
+            // ============================================================
+
             $userId = Auth::id();
             $totalIDRAll = 0;
 
@@ -173,12 +193,12 @@ class TransactionController extends Controller
                 do { $trxCode = 'TRX-' . strtoupper(Str::random(6)); } 
                 while (Transaction::where('transaction_code', $trxCode)->exists());
 
-                // [PENTING] SIMPAN KE DATABASE (Create awal biarkan default)
+                // SIMPAN KE DATABASE
                 $transaction = Transaction::create([
                     'transaction_code' => $trxCode,
                     'branch_id' => $branchId, 
                     'user_id' => $userId,
-                    'shift_id' => $shiftId,   
+                    'shift_id' => $shiftId,   // <--- Menggunakan Shift ID Aktif (Bukan Session lama)
                     'type' => $item['type'],
                     'currency' => strtoupper($item['currency_code']), 
                     'amount_foreign' => $item['amount_foreign'],
@@ -210,12 +230,12 @@ class TransactionController extends Controller
                 ]);
 
                 // [FIX FINAL] UPDATE TANGGAL SECARA PAKSA (HARD UPDATE)
-                // Bypass eloquent, tembak langsung ke table transactions
+                // Ini memastikan tanggal Laporan Keuangan sesuai inputan Backdate
                 DB::table('transactions')
                     ->where('id', $transaction->id)
                     ->update(['created_at' => $customDate]);
 
-                // Refresh data agar variabel $transaction memegang tanggal yang baru untuk jurnal
+                // Refresh object transaction agar service akuntansi mendapat tanggal yang benar
                 $transaction = Transaction::find($transaction->id);
 
                 AccountingService::recordTransaction($transaction);

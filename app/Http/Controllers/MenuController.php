@@ -58,7 +58,20 @@ class MenuController extends Controller
         } elseif ($user->role === 'admin') {
              $query->when($branchId, fn($q) => $q->where('branch_id', $branchId));
         } else {
-            $query->where('branch_id', $user->branches->first()->id ?? 0);
+            // 1. Ambil semua ID Cabang yang dimiliki Kasir ini
+            $myBranchIds = $user->branches->pluck('id')->toArray();
+
+            // 2. Cek apakah ada cabang yang sedang aktif di SESSION (Lagi kerja dimana?)
+            $activeBranchId = session('branch_id');
+
+            // 3. Terapkan Filter
+            if ($activeBranchId && in_array($activeBranchId, $myBranchIds)) {
+                // Prioritas 1: Tampilkan data cabang tempat dia sedang login/kerja sekarang
+                $query->where('branch_id', $activeBranchId);
+            } else {
+                // Prioritas 2: Jika tidak ada sesi aktif, tampilkan SEMUA cabang miliknya
+                $query->whereIn('branch_id', $myBranchIds);
+            }
         }
 
         // Filter Tanggal
