@@ -113,9 +113,15 @@
                         <td class="p-4 text-center">
                             <div class="flex justify-center items-center gap-2">
                                 
-                                {{-- EDIT: Admin bisa edit Kasir & Diri Sendiri --}}
+                                {{-- LOGIKA EDIT: --}}
                                 @php
-                                    $canEdit = (Auth::user()->role === 'admin' && $user->role === 'cashier') || (Auth::id() === $user->id);
+                                    $currentUser = Auth::user();
+                                    $isOwner = $currentUser->role === 'owner';
+                                    $isAdmin = $currentUser->role === 'admin';
+                                    
+                                    // Owner bisa edit siapa saja.
+                                    // Admin hanya bisa edit Kasir & Diri Sendiri.
+                                    $canEdit = $isOwner || ($isAdmin && $user->role === 'cashier') || ($currentUser->id === $user->id);
                                 @endphp
 
                                 @if($canEdit)
@@ -128,8 +134,22 @@
                                     </span>
                                 @endif
 
-                                {{-- HAPUS: Admin hanya bisa hapus Kasir (Bukan sesama Admin, Bukan diri sendiri) --}}
-                                @if(Auth::user()->role === 'admin' && $user->role === 'cashier' && $user->id !== Auth::id())
+                                {{-- LOGIKA HAPUS: --}}
+                                @php
+                                    // User target bukan Owner & bukan diri sendiri
+                                    $isTargetSafe = ($user->role !== 'owner' && $user->id !== 1 && $user->id !== $currentUser->id);
+                                    
+                                    $canDelete = false;
+                                    if ($isTargetSafe) {
+                                        if ($isOwner) {
+                                            $canDelete = true; // Owner bisa hapus Admin & Kasir
+                                        } elseif ($isAdmin && $user->role === 'cashier') {
+                                            $canDelete = true; // Admin hanya bisa hapus Kasir
+                                        }
+                                    }
+                                @endphp
+
+                                @if($canDelete)
                                     <button 
                                         @click="deleteModalOpen = true; deleteUrl = '{{ route('admin.users.destroy', $user->id) }}'"
                                         class="text-red-600 hover:text-white hover:bg-red-600 bg-red-50 p-2 rounded-lg transition border border-red-200 shadow-sm" 
