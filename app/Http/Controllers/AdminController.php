@@ -9,12 +9,12 @@ use App\Models\Currency;
 use App\Models\Transaction;
 use App\Models\InitialCapital;
 use App\Models\Expense;
-use App\Models\InternalMutation; // [BARU] Import Model Mutasi Internal
+use App\Models\InternalMutation;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\Auth; // Pastikan Auth di-import
+use Illuminate\Support\Facades\Auth;
 
 class AdminController extends Controller
 {
@@ -27,21 +27,53 @@ class AdminController extends Controller
         
         // 1. Filter Cabang
         $branches = Branch::all();
-        $branchId = ($user->role == 'cashier') ? $user->branch_id : $request->input('branch_id');
-        $filterBranch = $branchId ? Branch::find($branchId) : null;
-        $branchName = $filterBranch ? $filterBranch->name : 'SEMUA CABANG';
+        
+        // [PERBAIKAN LOGIKA CABANG UNTUK DASHBOARD]
+        if ($user->role == 'cashier') {
+            // A. Cek kolom branch_id dulu
+            $branchId = $user->branch_id;
+            
+            // B. Jika kosong, cek tabel relasi (user_branches)
+            if (!$branchId) {
+                $firstBranch = $user->branches->first();
+                if ($firstBranch) {
+                    $branchId = $firstBranch->id;
+                }
+            }
+            
+            // C. Pengaman Terakhir: Jika masih tidak punya cabang, blokir akses data
+            if (!$branchId) {
+                $branchId = -1; // ID Palsu agar query return kosong (tidak bocor)
+            }
+        } else {
+            // Admin/Owner bebas pilih
+            $branchId = $request->input('branch_id');
+        }
+
+        // Ambil Nama Cabang untuk Tampilan
+        $filterBranch = ($branchId && $branchId != -1) ? Branch::find($branchId) : null;
+        if ($branchId == -1) {
+            $branchName = 'TIDAK ADA AKSES CABANG';
+        } else {
+            $branchName = $filterBranch ? $filterBranch->name : 'SEMUA CABANG';
+        }
 
         // 2. Ringkasan Harian (Today Stats)
         $today = date('Y-m-d');
         
         $qTrxToday = Transaction::whereDate('created_at', $today);
-        if ($branchId) $qTrxToday->where('branch_id', $branchId);
+        if ($branchId && $branchId != -1) $qTrxToday->where('branch_id', $branchId);
         
-        $todayStats = [
-            'count' => (clone $qTrxToday)->count(),
-            'buy_idr' => (clone $qTrxToday)->where('type', 'buy')->sum('total_idr'),
-            'sell_idr' => (clone $qTrxToday)->where('type', 'sell')->sum('total_idr'),
-        ];
+        // Jika ID -1 (Kasir tanpa cabang), paksa hasil kosong
+        if ($branchId == -1) {
+            $todayStats = ['count' => 0, 'buy_idr' => 0, 'sell_idr' => 0];
+        } else {
+            $todayStats = [
+                'count' => (clone $qTrxToday)->count(),
+                'buy_idr' => (clone $qTrxToday)->where('type', 'buy')->sum('total_idr'),
+                'sell_idr' => (clone $qTrxToday)->where('type', 'sell')->sum('total_idr'),
+            ];
+        }
 
         // 3. Hitung Stok Valas Real-time
         $customOrder = ['USD', 'AUD', 'EUR', 'GBP', 'CHF', 'JPY', 'SGD', 'CAD', 'MYR', 'NZD', 'HKD', 'CNY', 'BND', 'SAR', 'AED', 'THB', 'PHP', 'SEK', 'NOK', 'DKK', 'KRW', 'TWD'];
@@ -54,88 +86,100 @@ class AdminController extends Controller
         $liveStocks = [];
         $totalValuation = 0; 
 
-        foreach ($currencies as $curr) {
-            // Checkpoint Modal Terakhir
-            $lastCap = InitialCapital::when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                        ->orderBy('date', 'desc')
-                        ->first();
-            
-            $startQty = 0; $avgRate = 0; $checkpointDate = '2000-01-01'; 
+        // Skip kalkulasi berat jika Kasir tidak punya akses cabang (-1)
+        if ($branchId != -1) {
+            foreach ($currencies as $curr) {
+                // Checkpoint Modal Terakhir
+                $lastCap = InitialCapital::when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                            ->orderBy('date', 'desc')
+                            ->first();
+                
+                $startQty = 0; $avgRate = 0; $checkpointDate = '2000-01-01'; 
 
-            if ($lastCap && $lastCap->forex_stocks) {
-                $checkpointDate = $lastCap->date;
-                $stocks = is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks;
-                $startQty = $stocks[$curr->code]['qty'] ?? 0;
-                $avgRate  = $stocks[$curr->code]['rate'] ?? 0;
+                if ($lastCap && $lastCap->forex_stocks) {
+                    $checkpointDate = $lastCap->date;
+                    $stocks = is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks;
+                    $startQty = $stocks[$curr->code]['qty'] ?? 0;
+                    $avgRate  = $stocks[$curr->code]['rate'] ?? 0;
+                }
+
+                // Hitung Mutasi Sejak Checkpoint
+                $trxQuery = Transaction::where('currency', $curr->code)
+                            ->where('created_at', '>=', $checkpointDate . ' 00:00:00');
+                if ($branchId) $trxQuery->where('branch_id', $branchId);
+
+                $buyQty  = (clone $trxQuery)->where('type', 'buy')->sum('amount_foreign');
+                $buyIdr  = (clone $trxQuery)->where('type', 'buy')->sum('total_idr');
+                $sellQty = (clone $trxQuery)->where('type', 'sell')->sum('amount_foreign');
+
+                $currentQty = $startQty + $buyQty - $sellQty;
+                
+                // Hitung Average Rate
+                $totalQtyIn = $startQty + $buyQty;
+                $totalValIn = ($startQty * $avgRate) + $buyIdr;
+                $currentAvgRate = ($totalQtyIn > 0) ? ($totalValIn / $totalQtyIn) : $avgRate;
+
+                $valuation = $currentQty * $currentAvgRate;
+                $totalValuation += $valuation;
+
+                $liveStocks[] = [
+                    'code' => $curr->code,
+                    'name' => $curr->name,
+                    'qty' => $currentQty,
+                    'avg_rate' => $currentAvgRate,
+                    'valuation' => $valuation
+                ];
             }
-
-            // Hitung Mutasi Sejak Checkpoint
-            $trxQuery = Transaction::where('currency', $curr->code)
-                        ->where('created_at', '>=', $checkpointDate . ' 00:00:00');
-            if ($branchId) $trxQuery->where('branch_id', $branchId);
-
-            $buyQty  = (clone $trxQuery)->where('type', 'buy')->sum('amount_foreign');
-            $buyIdr  = (clone $trxQuery)->where('type', 'buy')->sum('total_idr');
-            $sellQty = (clone $trxQuery)->where('type', 'sell')->sum('amount_foreign');
-
-            $currentQty = $startQty + $buyQty - $sellQty;
-            
-            // Hitung Average Rate
-            $totalQtyIn = $startQty + $buyQty;
-            $totalValIn = ($startQty * $avgRate) + $buyIdr;
-            $currentAvgRate = ($totalQtyIn > 0) ? ($totalValIn / $totalQtyIn) : $avgRate;
-
-            $valuation = $currentQty * $currentAvgRate;
-            $totalValuation += $valuation;
-
-            $liveStocks[] = [
-                'code' => $curr->code,
-                'name' => $curr->name,
-                'qty' => $currentQty,
-                'avg_rate' => $currentAvgRate,
-                'valuation' => $valuation
-            ];
         }
 
         // 4. Hitung Saldo Kas Fisik (Rupiah) Real-time
-        $lastCapIdr = InitialCapital::when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                        ->orderBy('date', 'desc')
-                        ->first();
-        
-        $startCash = $lastCapIdr ? $lastCapIdr->amount : 0;
-        $dateCash  = $lastCapIdr ? $lastCapIdr->date : '2000-01-01';
+        $currentCash = 0;
+        if ($branchId != -1) {
+            $lastCapIdr = InitialCapital::when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                            ->orderBy('date', 'desc')
+                            ->first();
+            
+            $startCash = $lastCapIdr ? $lastCapIdr->amount : 0;
+            $dateCash  = $lastCapIdr ? $lastCapIdr->date : '2000-01-01';
 
-        $cashIn = Transaction::where('created_at', '>=', $dateCash . ' 00:00:00')
-                    ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                    ->where('type', 'sell')->sum('total_idr');
+            $cashIn = Transaction::where('created_at', '>=', $dateCash . ' 00:00:00')
+                        ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                        ->where('type', 'sell')->sum('total_idr');
 
-        $cashOut = Transaction::where('created_at', '>=', $dateCash . ' 00:00:00')
-                    ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                    ->where('type', 'buy')->sum('total_idr');
-        
-        $expenses = Expense::where('date', '>=', $dateCash)
-                    ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                    ->sum('amount');
+            $cashOut = Transaction::where('created_at', '>=', $dateCash . ' 00:00:00')
+                        ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                        ->where('type', 'buy')->sum('total_idr');
+            
+            $expenses = Expense::where('date', '>=', $dateCash)
+                        ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                        ->sum('amount');
 
-        $mutations = InternalMutation::where('transaction_date', '>=', $dateCash)
-                    ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                    ->get();
-        
-        $bankToCash = $mutations->where('type', 'bank_to_cash')->sum('amount');
-        $cashToBank = $mutations->where('type', 'cash_to_bank')->sum('amount');
+            $mutations = InternalMutation::where('transaction_date', '>=', $dateCash)
+                        ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                        ->get();
+            
+            $bankToCash = $mutations->where('type', 'bank_to_cash')->sum('amount');
+            $cashToBank = $mutations->where('type', 'cash_to_bank')->sum('amount');
 
-        $currentCash = $startCash + $cashIn - $cashOut - $expenses + $bankToCash - $cashToBank;
+            $currentCash = $startCash + $cashIn - $cashOut - $expenses + $bankToCash - $cashToBank;
+        }
 
         // 5. Data Grafik 7 Hari Terakhir
         $chartData = [];
-        for ($i = 6; $i >= 0; $i--) {
-            $d = Carbon::now()->subDays($i)->format('Y-m-d');
-            $tQuery = Transaction::whereDate('created_at', $d);
-            if ($branchId) $tQuery->where('branch_id', $branchId);
-            
-            $chartData['labels'][] = Carbon::parse($d)->format('d M');
-            $chartData['buy'][] = (clone $tQuery)->where('type', 'buy')->sum('total_idr');
-            $chartData['sell'][] = (clone $tQuery)->where('type', 'sell')->sum('total_idr');
+        if ($branchId != -1) {
+            for ($i = 6; $i >= 0; $i--) {
+                $d = Carbon::now()->subDays($i)->format('Y-m-d');
+                $tQuery = Transaction::whereDate('created_at', $d);
+                if ($branchId) $tQuery->where('branch_id', $branchId);
+                
+                $chartData['labels'][] = Carbon::parse($d)->format('d M');
+                $chartData['buy'][] = (clone $tQuery)->where('type', 'buy')->sum('total_idr');
+                $chartData['sell'][] = (clone $tQuery)->where('type', 'sell')->sum('total_idr');
+            }
+        } else {
+            $chartData['labels'] = [];
+            $chartData['buy'] = [];
+            $chartData['sell'] = [];
         }
 
         return view('admin.dashboard', compact(
@@ -254,23 +298,18 @@ class AdminController extends Controller
                          ->with('success', 'Pengguna Baru Berhasil Dibuat.');
     }
     
-    // [UPDATE KEAMANAN] userEdit
     public function userEdit($id)
     {
         $user = User::with('branches')->findOrFail($id);
         $currentUser = Auth::user();
 
-        // --- SECURITY CHECK (BACKEND) ---
-        // 1. Admin Biasa TIDAK BOLEH edit Owner
         if ($user->role === 'owner' && $currentUser->role !== 'owner') {
-             return redirect()->route('admin.users.index')->with('success', 'Akses Ditolak: Anda tidak bisa mengedit data Owner.'); // Pakai key 'success' agar muncul di modal alert Anda, atau 'error' jika sudah support.
+             return redirect()->route('admin.users.index')->with('success', 'Akses Ditolak: Anda tidak bisa mengedit data Owner.');
         }
 
-        // 2. Admin Biasa TIDAK BOLEH edit sesama Admin (Kecuali diri sendiri)
         if ($currentUser->role === 'admin' && $user->role === 'admin' && $user->id !== $currentUser->id) {
             return redirect()->route('admin.users.index')->with('success', 'Akses Ditolak: Sesama Admin tidak boleh saling mengedit.');
         }
-        // --------------------------------
 
         $branches = Branch::all();
         $selectedBranches = $user->branches->pluck('id')->toArray();
@@ -278,23 +317,18 @@ class AdminController extends Controller
         return view('admin.users.edit', compact('user', 'branches', 'selectedBranches'));
     }
 
-    // [UPDATE KEAMANAN] userUpdate
     public function userUpdate(Request $request, $id)
     {
         $user = User::findOrFail($id);
         $currentUser = Auth::user();
 
-        // --- SECURITY CHECK (BACKEND) ---
-        // 1. Cek ID 1 (Owner Utama)
         if ($user->id == 1 && $currentUser->id != 1) {
             return back()->withErrors(['email' => 'ANDA TIDAK MEMILIKI AKSES UNTUK MENGUBAH DATA OWNER (SUPER ADMIN)!']);
         }
 
-        // 2. Admin Biasa TIDAK BOLEH update sesama Admin (Kecuali diri sendiri)
         if ($currentUser->role === 'admin' && $user->role === 'admin' && $user->id !== $currentUser->id) {
              return back()->withErrors(['msg' => 'Akses Ditolak: Sesama Admin tidak boleh saling mengubah data.']);
         }
-        // --------------------------------
 
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -327,23 +361,19 @@ class AdminController extends Controller
                          ->with('success', 'Data Pengguna Berhasil Diperbarui!');
     }
 
-    // [UPDATE KEAMANAN] userDestroy
     public function userDestroy($id)
     {
         $user = User::findOrFail($id);
         $currentUser = Auth::user();
 
-        // 1. Cek Diri Sendiri
         if ($currentUser->id == $id) {
-            return back()->with('success', 'Anda tidak bisa menghapus akun Anda sendiri saat sedang login.'); // Pakai success msg utk alert
+            return back()->with('success', 'Anda tidak bisa menghapus akun Anda sendiri saat sedang login.');
         }
 
-        // 2. Cek Owner (Tidak boleh dihapus siapapun)
         if ($id == 1 || $user->role === 'owner') {
             return back()->with('success', 'PELANGGARAN: Akun SUPER ADMIN (Owner) tidak bisa dihapus oleh siapapun!');
         }
         
-        // 3. Admin Biasa TIDAK BOLEH hapus sesama Admin
         if ($currentUser->role === 'admin' && $user->role === 'admin') {
              return back()->with('success', 'Akses Ditolak: Admin tidak boleh menghapus sesama Admin.');
         }
