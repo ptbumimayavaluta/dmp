@@ -37,7 +37,12 @@ class CapitalController extends Controller
                                 ->first();
             
             if ($existingCapital && $existingCapital->forex_stocks) {
-                $existingStocks = collect($existingCapital->forex_stocks)->map(function($item) {
+                // Decode JSON jika tersimpan sebagai string di database
+                $stocksData = is_string($existingCapital->forex_stocks) 
+                    ? json_decode($existingCapital->forex_stocks, true) 
+                    : $existingCapital->forex_stocks;
+
+                $existingStocks = collect($stocksData)->map(function($item) {
                     return (object) [
                         'amount' => $item['qty'] ?? 0,
                         'average_rate' => $item['rate'] ?? 0 
@@ -58,56 +63,71 @@ class CapitalController extends Controller
             'stocks' => 'array',
         ]);
 
-        // Format stok valas menjadi JSON Array
+        // 1. Format stok valas menjadi JSON Array
         $formattedStocks = [];
         if ($request->has('stocks')) {
             foreach ($request->stocks as $code => $data) {
+                // Pastikan nilai numeric untuk menghindari error JSON
+                $qty = isset($data['qty']) ? (float) $data['qty'] : 0;
+                $rate = isset($data['rate']) ? (float) $data['rate'] : 0;
+                
                 $formattedStocks[$code] = [
-                    'qty' => $data['qty'] ?? 0,
-                    'rate' => $data['rate'] ?? 0
+                    'qty' => $qty,
+                    'rate' => $rate
                 ];
             }
         }
 
-        // 2. SIMPAN KE DATABASE & TANGKAP HASILNYA KE VARIABEL $capital
-        // (Sebelumnya Anda tidak menangkap hasilnya ke variabel)
+        // 2. SIMPAN KE DATABASE (UPDATE OR CREATE)
         $capital = InitialCapital::updateOrCreate(
             [
+                // Kunci Pencarian: Jika Tanggal & Cabang sama, maka UPDATE
                 'date' => $request->date,
                 'branch_id' => $request->branch_id
             ],
             [
+                // Data yang diperbarui/disimpan
                 'amount' => $request->amount_idr,
-                'forex_stocks' => $formattedStocks,
+                'forex_stocks' => $formattedStocks, // Laravel otomatis cast array ke JSON jika di model di-cast
                 'description' => 'Setoran Modal Awal Harian',
                 'user_id' => Auth::id()
             ]
         );
 
-        // 3. PANGGIL SERVICE AKUNTANSI (AUTO JURNAL)
-        // Ini akan otomatis membuat Jurnal: Debit Kas/Valas, Kredit Modal Disetor
+        // 3. [PERBAIKAN LOGIKA] RESET JURNAL AKUNTANSI
+        // Agar tidak terjadi double entry jurnal saat update, hapus dulu jurnal lama.
+        
+        // Buat Referensi No (Sesuaikan format ini dengan yang ada di AccountingService)
+        // Biasanya formatnya: CAP-000001
+        $refNo = 'CAP-' . str_pad($capital->id, 6, '0', STR_PAD_LEFT);
+        
+        // Cari Jurnal Lama & Hapus
+        $oldJournal = JournalEntry::where('reference_no', $refNo)->first();
+        if ($oldJournal) {
+            JournalItem::where('journal_entry_id', $oldJournal->id)->delete();
+            $oldJournal->delete();
+        }
+
+        // 4. BUAT JURNAL BARU (YANG SUDAH TERUPDATE)
         AccountingService::recordCapital($capital);
 
         return redirect()->route('admin.capital.index', [
             'date' => $request->date, 
             'branch_id' => $request->branch_id
-        ])->with('success', 'Modal & Stok Awal Berhasil Disimpan serta Tercatat di Pembukuan!');
+        ])->with('success', 'Data Modal & Stok Valas berhasil diperbarui! Jurnal Akuntansi telah disesuaikan.');
     }
     
     public function destroy($id)
     {
-        $capital = \App\Models\InitialCapital::findOrFail($id);
+        $capital = InitialCapital::findOrFail($id);
 
         // 1. HAPUS JURNAL TERKAIT
-        // Format Ref Modal: CAP-000XXX (Sesuai logic di AccountingService)
         $refNo = 'CAP-' . str_pad($capital->id, 6, '0', STR_PAD_LEFT);
 
         $journal = JournalEntry::where('reference_no', $refNo)->first();
 
         if ($journal) {
-            // Hapus Item Jurnal (Debit/Kredit)
             JournalItem::where('journal_entry_id', $journal->id)->delete();
-            // Hapus Header Jurnal
             $journal->delete();
         }
 

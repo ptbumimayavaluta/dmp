@@ -199,57 +199,63 @@ class AccountingService
      */
     public static function recordCapital(InitialCapital $capital)
     {
-        try {
-            // A. Buat/Update Header Jurnal
-            $entry = JournalEntry::updateOrCreate(
-                ['reference_no' => 'CAP-' . str_pad($capital->id, 6, '0', STR_PAD_LEFT)],
-                [
-                    'date' => $capital->date,
-                    'description' => "Setoran Modal Awal Harian",
-                    'branch_id' => $capital->branch_id,
-                    'created_by' => $capital->user_id,
-                ]
-            );
+        // [BARU] Bungkus dengan DB Transaction agar aman
+        DB::transaction(function () use ($capital) {
+            try {
+                // A. Buat/Update Header Jurnal
+                // Ref No: CAP-000XXX (Sesuai ID Modal)
+                $entry = JournalEntry::updateOrCreate(
+                    ['reference_no' => 'CAP-' . str_pad($capital->id, 6, '0', STR_PAD_LEFT)],
+                    [
+                        'date' => $capital->date,
+                        'description' => "Setoran Modal Awal Harian",
+                        'branch_id' => $capital->branch_id,
+                        'created_by' => $capital->user_id,
+                    ]
+                );
 
-            // Bersihkan item lama jika ini proses update/revisi
-            JournalItem::where('journal_entry_id', $entry->id)->delete();
+                // [PENTING] Hapus item jurnal lama sebelum input yang baru
+                // Ini mencegah double entry saat update modal (data lama dihapus dulu)
+                JournalItem::where('journal_entry_id', $entry->id)->delete();
 
-            // Ambil ID Akun Penting
-            $accKasKasir    = ChartOfAccount::where('code', self::ACC_KAS_KASIR)->first()->id; 
-            $accPersediaan  = ChartOfAccount::where('code', self::ACC_PERSEDIAAN_VALAS)->first()->id;
-            $accModal       = ChartOfAccount::where('code', self::ACC_MODAL_DISETOR)->first()->id;
+                // Ambil ID Akun
+                $accKasKasir    = ChartOfAccount::where('code', self::ACC_KAS_KASIR)->first()->id; 
+                $accPersediaan  = ChartOfAccount::where('code', self::ACC_PERSEDIAAN_VALAS)->first()->id;
+                $accModal       = ChartOfAccount::where('code', self::ACC_MODAL_DISETOR)->first()->id;
 
-            // B. PROSES MODAL RUPIAH
-            if ($capital->amount > 0) {
-                // Debit: KAS KASIR (Bertambah)
-                // Kredit: MODAL DISETOR (Bertambah)
-                self::insertItem($entry->id, $accKasKasir, $capital->amount, 0);
-                self::insertItem($entry->id, $accModal, 0, $capital->amount);
-            }
+                // B. PROSES MODAL RUPIAH
+                if ($capital->amount > 0) {
+                    self::insertItem($entry->id, $accKasKasir, $capital->amount, 0);
+                    self::insertItem($entry->id, $accModal, 0, $capital->amount);
+                }
 
-            // C. PROSES MODAL VALAS (Stok)
-            if (!empty($capital->forex_stocks)) {
-                $stocks = is_string($capital->forex_stocks) ? json_decode($capital->forex_stocks, true) : $capital->forex_stocks;
+                // C. PROSES MODAL VALAS (Stok)
+                if (!empty($capital->forex_stocks)) {
+                    // Handle jika data tersimpan sebagai String JSON atau Array
+                    $stocks = is_string($capital->forex_stocks) ? json_decode($capital->forex_stocks, true) : $capital->forex_stocks;
 
-                if (is_array($stocks)) {
-                    foreach ($stocks as $currency => $data) {
-                        $qty = $data['qty'] ?? 0;
-                        $rate = $data['rate'] ?? 0;
-                        
-                        if ($qty > 0 && $rate > 0) {
-                            $totalValuation = $qty * $rate; // Nilai Rupiah dari Valas
+                    if (is_array($stocks)) {
+                        foreach ($stocks as $currency => $data) {
+                            // [UPDATE] Cast ke float untuk keamanan kalkulasi
+                            $qty = isset($data['qty']) ? (float)$data['qty'] : 0;
+                            $rate = isset($data['rate']) ? (float)$data['rate'] : 0;
+                            
+                            if ($qty > 0 && $rate > 0) {
+                                $totalValuation = $qty * $rate; // Nilai Rupiah dari Valas
 
-                            // Debit: PERSEDIAAN VALAS
-                            // Kredit: MODAL DISETOR
-                            self::insertItem($entry->id, $accPersediaan, $totalValuation, 0);
-                            self::insertItem($entry->id, $accModal, 0, $totalValuation);
+                                // Debit: PERSEDIAAN VALAS
+                                // Kredit: MODAL DISETOR
+                                self::insertItem($entry->id, $accPersediaan, $totalValuation, 0);
+                                self::insertItem($entry->id, $accModal, 0, $totalValuation);
+                            }
                         }
                     }
                 }
+            } catch (\Exception $e) {
+                Log::error("Gagal menjurnal modal: " . $e->getMessage());
+                throw $e; // Wajib throw agar transaksi dibatalkan (Rollback) jika error
             }
-        } catch (\Exception $e) {
-            Log::error("Gagal menjurnal modal: " . $e->getMessage());
-        }
+        });
     }
 
     /**
