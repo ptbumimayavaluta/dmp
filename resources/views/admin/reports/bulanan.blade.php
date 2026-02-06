@@ -64,7 +64,7 @@
             /* Paksa Hitam Putih saat Print */
             .text-primary { color: #000 !important; }
             .bg-primary { background-color: #eee !important; color: #000 !important; }
-            .text-green-600, .text-red-600 { color: #000 !important; }
+            .text-green-600, .text-red-600, .text-orange-600 { color: #000 !important; }
         }
         
         /* Helper Classes */
@@ -123,10 +123,18 @@
         </div>
     </div>
 
-    {{-- LOGIKA PHP: HITUNG HPP & LABA RUGI --}}
+    {{-- LOGIKA PHP: HITUNG HPP & LABA RUGI (DIPERBAIKI) --}}
     @php
-        $hpp = $valuation['start'] + $brankas['out'] - $valuation['end'];
-        $labaKotor = $brankas['in'] - $hpp;
+        // PERBAIKAN LOGIKA:
+        // $brankas['in']  = PEMBELIAN (Uang Keluar Real)
+        // $brankas['out'] = PENJUALAN (Uang Masuk Real)
+        
+        // HPP = Awal + Pembelian - Akhir
+        $hpp = $valuation['start'] + $brankas['in'] - $valuation['end'];
+        
+        // Laba Kotor = Penjualan - HPP
+        $labaKotor = $brankas['out'] - $hpp;
+        
         $biayaOps = $brankas['expense'];
         $labaBersih = $labaKotor - $biayaOps;
     @endphp
@@ -146,144 +154,115 @@
             </p>
         </div>
 
-        {{-- ====================================================== --}}
-        {{-- BAGIAN 1: SUMMARY (Dual Mode: Screen vs Print/Table)   --}}
-        {{-- ====================================================== --}}
-
-        {{-- MODE A: LAYAR (KARTU STATISTIK) - DIHIDDEN SAAT PRINT --}}
-        <div class="screen-only no-print">
-            {{-- Baris 1: Arus Kas Fisik --}}
-            <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
-                <div class="p-4 bg-white border border-gray-200 rounded-xl shadow-sm">
-                    <span class="text-[10px] text-gray-500 font-bold uppercase block tracking-wider">MODAL AWAL</span>
-                    <span class="text-sm font-mono font-bold text-gray-800">Rp {{ number_format($brankas['start']) }}</span>
-                </div>
-                <div class="p-4 bg-white border border-green-200 rounded-xl shadow-sm">
-                    <span class="text-[10px] text-green-600 font-bold uppercase block tracking-wider">PEMBELIAN</span>
-                    <span class="text-sm font-mono font-bold text-green-700">Rp {{ number_format($brankas['in']) }}</span>
-                </div>
-                <div class="p-4 bg-white border border-red-200 rounded-xl shadow-sm">
-                    <span class="text-[10px] text-red-600 font-bold uppercase block tracking-wider">PENJUALAN</span>
-                    <span class="text-sm font-mono font-bold text-red-700">Rp {{ number_format($brankas['out']) }}</span>
-                </div>
-                <div class="p-4 bg-white border border-orange-200 rounded-xl shadow-sm">
-                    <span class="text-[10px] text-orange-600 font-bold uppercase block tracking-wider">BIAYA OPS</span>
-                    <span class="text-sm font-mono font-bold text-orange-600">Rp {{ number_format($brankas['expense']) }}</span>
-                </div>
-                <div class="p-4 bg-primary text-white rounded-xl shadow-lg">
-                    <span class="text-[10px] text-white/80 font-bold uppercase block tracking-wider">SALDO AKHIR (FISIK)</span>
-                    <span class="text-lg font-mono font-bold">Rp {{ number_format($brankas['end']) }}</span>
-                </div>
+        {{-- BAGIAN 1: RINGKASAN KEUANGAN (TABEL GABUNGAN SCREEN & PRINT) --}}
+        
+        {{-- A. TABEL ARUS KAS FISIK --}}
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden card-box mb-6">
+            <div class="px-6 py-4 border-b border-gray-100 bg-white no-print">
+                <h3 class="font-bold text-gray-800 text-sm uppercase tracking-wide flex items-center gap-2">
+                    <span class="w-2 h-6 bg-primary rounded-sm"></span>
+                    I. Ringkasan Arus Kas Fisik (Tunai)
+                </h3>
             </div>
-
-            {{-- Baris 2: Analisa Laba Rugi (Card Style) --}}
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div class="border border-gray-200 rounded-xl bg-white shadow-sm overflow-hidden">
-                    <div class="bg-gray-50 px-6 py-3 border-b border-gray-100 font-bold text-gray-700 text-sm">HARGA POKOK PENJUALAN (HPP)</div>
-                    <div class="p-6 text-xs space-y-3">
-                        <div class="flex justify-between"><span>Persediaan Awal Valas</span><span class="font-mono font-bold text-gray-800">{{ number_format($valuation['start']) }}</span></div>
-                        <div class="flex justify-between"><span>Pembelian (+)</span><span class="font-mono font-bold text-gray-800">{{ number_format($brankas['out']) }}</span></div>
-                        <div class="flex justify-between border-b border-gray-100 pb-3"><span>Persediaan Akhir (-)</span><span class="font-mono font-bold text-gray-800">({{ number_format($valuation['end']) }})</span></div>
-                        <div class="flex justify-between pt-1 font-bold text-sm"><span>TOTAL HPP</span><span class="font-mono text-gray-900">{{ number_format($hpp) }}</span></div>
-                    </div>
-                </div>
-                <div class="border border-primary/20 rounded-xl bg-white shadow-sm overflow-hidden">
-                    <div class="bg-primary px-6 py-3 font-bold text-white text-sm">LABA RUGI BERSIH</div>
-                    <div class="p-6 text-xs space-y-3">
-                        <div class="flex justify-between"><span>Penjualan</span><span class="font-mono font-bold text-green-700">{{ number_format($brankas['in']) }}</span></div>
-                        <div class="flex justify-between"><span>HPP (-)</span><span class="font-mono font-bold text-red-600">({{ number_format($hpp) }})</span></div>
-                        <div class="flex justify-between font-bold bg-gray-50 p-2 rounded"><span>Laba Kotor</span><span class="font-mono text-gray-900">{{ number_format($labaKotor) }}</span></div>
-                        <div class="flex justify-between border-b border-gray-100 pb-3"><span>Biaya Ops (-)</span><span class="font-mono font-bold text-orange-600">({{ number_format($biayaOps) }})</span></div>
-                        <div class="flex justify-between pt-1 font-black text-sm text-primary"><span>LABA BERSIH</span><span>Rp {{ number_format($labaBersih) }}</span></div>
-                    </div>
-                </div>
+            <div class="print-header mt-4 mb-2 px-1 hidden">
+                <h3 class="font-bold text-sm uppercase">I. Ringkasan Arus Kas Fisik</h3>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table id="summaryTable" class="w-full text-sm text-left border-collapse">
+                    <thead class="bg-white text-primary border-b-2 border-primary uppercase text-xs font-bold tracking-wider">
+                        <tr>
+                            <th class="px-6 py-4 text-center">Modal Awal</th>
+                            <th class="px-6 py-4 text-center text-green-700">Pembelian (Out)</th>
+                            <th class="px-6 py-4 text-center text-red-700">Penjualan (In)</th>
+                            <th class="px-6 py-4 text-center text-orange-600">Biaya Ops</th>
+                            <th class="px-6 py-4 text-center bg-gray-50 text-gray-800">Sisa Fisik</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        <tr class="text-center font-mono font-bold text-gray-800">
+                            <td class="px-6 py-5 align-middle">Rp {{ number_format($brankas['start']) }}</td>
+                            {{-- INI SUDAH DITUKAR DI CONTROLLER: IN=Pembelian, OUT=Penjualan --}}
+                            <td class="px-6 py-5 align-middle text-green-600">Rp {{ number_format($brankas['in']) }}</td>
+                            <td class="px-6 py-5 align-middle text-red-600">Rp {{ number_format($brankas['out']) }}</td>
+                            <td class="px-6 py-5 align-middle text-orange-600">Rp {{ number_format($brankas['expense']) }}</td>
+                            <td class="px-6 py-5 align-middle bg-gray-50 border-x border-gray-100 text-lg">Rp {{ number_format($brankas['end']) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
-        {{-- MODE B: PRINT/EXCEL (TABEL KHUSUS) - DIHIDDEN SAAT LAYAR BIASA --}}
-        <div class="print-only">
-             <table id="summaryTable" class="w-full">
-                <thead>
-                    <tr>
-                        <th colspan="2" class="bg-white text-left font-bold border-b-2 border-primary text-primary">I. RINGKASAN ARUS KAS FISIK</th>
-                        <th colspan="2" class="bg-white text-left font-bold border-b-2 border-primary text-primary">II. HPP & LABA RUGI</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>Modal Awal (Tgl 1)</td>
-                        <td class="text-right">Rp {{ number_format($brankas['start']) }}</td>
+        {{-- B. TABEL LABA RUGI (ESTIMASI) --}}
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden card-box">
+            <div class="px-6 py-4 border-b border-gray-100 bg-white no-print">
+                <h3 class="font-bold text-gray-800 text-sm uppercase tracking-wide flex items-center gap-2">
+                    <span class="w-2 h-6 bg-green-600 rounded-sm"></span>
+                    II. Laporan Laba Rugi (Estimasi)
+                </h3>
+            </div>
+            <div class="print-header mt-4 mb-2 px-1 hidden">
+                <h3 class="font-bold text-sm uppercase">II. Laporan Laba Rugi</h3>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table id="labaRugiTable" class="w-full text-sm text-left border-collapse">
+                    <tbody class="divide-y divide-gray-100">
+                        {{-- Pendapatan --}}
+                        <tr class="hover:bg-gray-50">
+                            <td class="px-6 py-3 font-bold text-gray-600 w-1/2">A. TOTAL PENJUALAN (OMSET)</td>
+                            {{-- Penjualan diambil dari 'out' (sesuai request Anda) --}}
+                            <td class="px-6 py-3 font-mono font-bold text-green-700 text-right">Rp {{ number_format($brankas['out']) }}</td>
+                        </tr>
                         
-                        <td>Persediaan Awal Valas</td>
-                        <td class="text-right">{{ number_format($valuation['start']) }}</td>
-                    </tr>
-                    <tr>
-                        <td>Pembelian</td>
-                        <td class="text-right">Rp {{ number_format($brankas['in']) }}</td>
-                        
-                        <td>Pembelian Valas (+)</td>
-                        <td class="text-right">{{ number_format($brankas['out']) }}</td>
-                    </tr>
-                    <tr>
-                        <td>Penjualan</td>
-                        <td class="text-right">Rp {{ number_format($brankas['out']) }}</td>
-                        
-                        <td>Persediaan Akhir (-)</td>
-                        <td class="text-right">({{ number_format($valuation['end']) }})</td>
-                    </tr>
-                    <tr>
-                        <td>Biaya Operasional</td>
-                        <td class="text-right">Rp {{ number_format($brankas['expense']) }}</td>
-                        
-                        <td class="font-bold bg-gray-50">TOTAL HPP</td>
-                        <td class="font-bold bg-gray-50 text-right">{{ number_format($hpp) }}</td>
-                    </tr>
-                    <tr>
-                        <td class="font-bold bg-gray-50">SALDO AKHIR FISIK</td>
-                        <td class="font-bold bg-gray-50 text-right">Rp {{ number_format($brankas['end']) }}</td>
-                        
-                        <td colspan="2" class="bg-gray-100"></td> 
-                    </tr>
-                    
-                    {{-- TOTAL ASET ROW --}}
-                    <tr>
-                        <td class="font-black bg-primary text-white">TOTAL ASET (ALL)</td>
-                        <td class="font-black bg-primary text-white text-right">Rp {{ number_format($brankas['end_asset']) }}</td>
-                        <td colspan="2" class="text-xs text-gray-500 italic text-center">(Kas Fisik + Saldo Bank + Valuasi Valas)</td>
-                    </tr>
-                    
-                    {{-- Section Laba Rugi --}}
-                    <tr>
-                        <td colspan="4" class="font-bold text-center border-t-2 border-gray-300">PERHITUNGAN LABA BERSIH</td>
-                    </tr>
-                    <tr>
-                        <td colspan="2">Penjualan Valas</td>
-                        <td colspan="2" class="text-right">{{ number_format($brankas['in']) }}</td>
-                    </tr>
-                    <tr>
-                        <td colspan="2">Dikurangi HPP</td>
-                        <td colspan="2" class="text-right">({{ number_format($hpp) }})</td>
-                    </tr>
-                    <tr>
-                        <td colspan="2" class="font-bold">LABA KOTOR</td>
-                        <td colspan="2" class="text-right font-bold">{{ number_format($labaKotor) }}</td>
-                    </tr>
-                    <tr>
-                        <td colspan="2">Biaya Operasional</td>
-                        <td colspan="2" class="text-right">({{ number_format($biayaOps) }})</td>
-                    </tr>
-                    <tr>
-                        <td colspan="2" class="font-bold text-lg bg-gray-50">LABA BERSIH</td>
-                        <td colspan="2" class="text-right font-bold text-lg bg-gray-50">Rp {{ number_format($labaBersih) }}</td>
-                    </tr>
-                </tbody>
-            </table>
-            <br>
+                        {{-- HPP --}}
+                        <tr class="bg-gray-50/50">
+                            <td class="px-6 py-3 font-bold text-gray-600 pl-10">
+                                <span class="block text-xs text-gray-400 font-normal uppercase mb-1">Harga Pokok Penjualan (HPP)</span>
+                                1. Persediaan Awal Valas
+                            </td>
+                            <td class="px-6 py-3 font-mono text-gray-500 text-right">{{ number_format($valuation['start']) }}</td>
+                        </tr>
+                        <tr class="bg-gray-50/50">
+                            <td class="px-6 py-3 font-bold text-gray-600 pl-10">2. Pembelian Valas (+)</td>
+                            {{-- Pembelian diambil dari 'in' --}}
+                            <td class="px-6 py-3 font-mono text-gray-500 text-right">{{ number_format($brankas['in']) }}</td>
+                        </tr>
+                        <tr class="bg-gray-50/50">
+                            <td class="px-6 py-3 font-bold text-gray-600 pl-10">3. Persediaan Akhir Valas (-)</td>
+                            <td class="px-6 py-3 font-mono text-gray-500 text-right">({{ number_format($valuation['end']) }})</td>
+                        </tr>
+                        <tr class="border-t border-gray-200">
+                            <td class="px-6 py-3 font-bold text-gray-800 w-1/2">B. TOTAL HPP (1 + 2 - 3)</td>
+                            <td class="px-6 py-3 font-mono font-bold text-red-600 text-right">Rp ({{ number_format($hpp) }})</td>
+                        </tr>
+
+                        {{-- Laba Kotor --}}
+                        <tr class="bg-blue-50/20 border-t-2 border-gray-100">
+                            <td class="px-6 py-4 font-black text-gray-700">C. LABA KOTOR (A - B)</td>
+                            <td class="px-6 py-4 font-mono font-black text-gray-800 text-right">Rp {{ number_format($labaKotor) }}</td>
+                        </tr>
+
+                        {{-- Biaya --}}
+                        <tr>
+                            <td class="px-6 py-3 font-bold text-gray-600">D. BIAYA OPERASIONAL (-)</td>
+                            <td class="px-6 py-3 font-mono font-bold text-orange-600 text-right">Rp ({{ number_format($biayaOps) }})</td>
+                        </tr>
+
+                        {{-- Final --}}
+                        <tr class="bg-primary text-white">
+                            <td class="px-6 py-4 font-black uppercase text-sm">E. LABA BERSIH (C - D)</td>
+                            <td class="px-6 py-4 font-mono font-black text-xl text-right">Rp {{ number_format($labaBersih) }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
 
         {{-- BAGIAN 2: MUTASI BANK --}}
+        <br>
         <h3 class="print-only font-bold mb-2">III. MUTASI REKENING BANK</h3>
-        <div class="screen-only no-print">
+        <div class="screen-only no-print mt-6">
             <div class="px-6 py-4 border-b border-gray-100 bg-white">
                 <h3 class="font-bold text-gray-800 text-sm uppercase tracking-wide flex items-center gap-2">
                     <span class="w-2 h-6 bg-primary rounded-sm"></span>
@@ -331,8 +310,9 @@
         </div>
 
         {{-- BAGIAN 3: TABEL RINCIAN MUTASI VALAS --}}
+        <br>
         <h3 class="print-only font-bold mb-2">IV. RINCIAN MUTASI PER MATA UANG</h3>
-        <div class="screen-only no-print">
+        <div class="screen-only no-print mt-6">
             <div class="px-6 py-4 border-b border-gray-100 bg-white">
                 <h3 class="font-bold text-gray-800 text-sm uppercase tracking-wide flex items-center gap-2">
                     <span class="w-2 h-6 bg-primary rounded-sm"></span>
@@ -353,7 +333,6 @@
                             <th class="p-2 text-center border-b-2 border-primary border-l border-gray-100" colspan="3">STOK AKHIR</th>
                         </tr>
                         <tr class="text-[10px] text-gray-500">
-                            {{-- Sub-header --}}
                             <th class="p-2 text-center border-b border-gray-100 border-l">Qty</th><th class="p-2 text-center border-b border-gray-100">IDR</th>
                             <th class="p-2 text-center border-b border-gray-100 border-l">Qty</th><th class="p-2 text-center border-b border-gray-100">IDR</th>
                             <th class="p-2 text-center border-b border-gray-100 border-l">Qty</th><th class="p-2 text-center border-b border-gray-100">IDR</th>
@@ -363,23 +342,18 @@
                     <tbody class="divide-y divide-gray-100">
                         @foreach($currencyReport as $row)
                         <tr class="text-center font-mono text-xs hover:bg-blue-50 transition duration-150 group">
-                            {{-- SEMUA KOLOM MENGGUNAKAN text-gray-900 (HITAM) --}}
                             <td class="p-3 font-bold text-center text-gray-900 border-r border-gray-100 bg-white sticky left-0 group-hover:bg-blue-50">
                                 {{ $row['currency'] ?? $row['code'] }}
                             </td>
-                            
                             {{-- Awal --}}
                             <td class="p-3 text-right text-gray-900">{{ number_format($row['awal']['qty']) }}</td>
                             <td class="p-3 text-right text-gray-900 border-r border-gray-100">{{ number_format($row['awal']['total']) }}</td>
-                            
                             {{-- Beli --}}
                             <td class="p-3 text-right text-gray-900 font-bold bg-gray-50/50">{{ $row['beli']['qty'] > 0 ? number_format($row['beli']['qty']) : '-' }}</td>
                             <td class="p-3 text-right text-gray-900 bg-gray-50/50 border-r border-gray-100">{{ $row['beli']['total'] > 0 ? number_format($row['beli']['total']) : '-' }}</td>
-                            
                             {{-- Jual --}}
                             <td class="p-3 text-right text-gray-900 font-bold bg-gray-50/50">{{ $row['jual']['qty'] > 0 ? number_format($row['jual']['qty']) : '-' }}</td>
                             <td class="p-3 text-right text-gray-900 bg-gray-50/50 border-r border-gray-100">{{ $row['jual']['total'] > 0 ? number_format($row['jual']['total']) : '-' }}</td>
-                            
                             {{-- Akhir --}}
                             <td class="p-3 text-right font-bold text-gray-900 bg-blue-50/20">{{ number_format($row['akhir']['qty']) }}</td>
                             <td class="p-3 text-right text-gray-900 bg-blue-50/20">{{ number_format($row['akhir']['avgRate'], 2) }}</td>
@@ -418,8 +392,9 @@
         var fileName = 'Laporan_Bulanan_' + month + '_' + year + '.xls';
         
         var summaryHtml = document.getElementById('summaryTable').outerHTML;
+        // Tambahkan tabel Laba Rugi juga ke Excel
+        var labaRugiHtml = document.getElementById('labaRugiTable').outerHTML;
         
-        // Cek dulu apakah tabel bank ada isinya (antisipasi error)
         var bankTableEl = document.getElementById('bankTable');
         var bankHtml = bankTableEl ? bankTableEl.outerHTML : '';
 
@@ -442,13 +417,16 @@
                 <h2>LAPORAN MUTASI BULANAN</h2>
                 <p>Periode: ${month}/${year}</p>
                 <br>
-                <h3>I. RINGKASAN KEUANGAN</h3>
+                <h3>I. RINGKASAN ARUS KAS FISIK</h3>
                 ${summaryHtml}
                 <br>
-                <h3>II. MUTASI REKENING BANK</h3>
+                <h3>II. LAPORAN LABA RUGI (ESTIMASI)</h3>
+                ${labaRugiHtml}
+                <br>
+                <h3>III. MUTASI REKENING BANK</h3>
                 ${bankHtml}
                 <br>
-                <h3>III. RINCIAN MUTASI VALAS</h3>
+                <h3>IV. RINCIAN MUTASI VALAS</h3>
                 ${mutasiHtml}
             </body>
             </html>
