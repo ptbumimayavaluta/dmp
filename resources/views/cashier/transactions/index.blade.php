@@ -532,10 +532,10 @@
                     <thead class="bg-primary text-white font-semibold text-xs uppercase tracking-wide">
                         <tr>
                             <th class="p-3 w-28">Tipe</th>
-                            <th class="p-3">Kode Valas</th>
-                            <th class="p-3 text-right">Jumlah Asing</th>
-                            <th class="p-3 text-right">Kurs (Rate)</th>
-                            <th class="p-3 text-right">Subtotal (IDR)</th>
+                            <th class="p-3">Currency</th>
+                            <th class="p-3 text-right">Amount</th>
+                            <th class="p-3 text-right">Rate</th>
+                            <th class="p-3 text-right">Total</th>
                             <th class="p-3 text-center w-16">Hapus</th>
                         </tr>
                     </thead>
@@ -545,11 +545,11 @@
                                 <div class="flex bg-gray-200 rounded p-1 relative w-full h-8">
                                     <label class="flex-1 text-center cursor-pointer relative z-10">
                                         <input type="radio" name="items[0][type]" value="buy" class="peer sr-only" checked onchange="calculateRow(this)">
-                                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all rounded peer-checked:bg-green-600">BELI</span>
+                                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all rounded peer-checked:bg-green-600">BUY</span>
                                     </label>
                                     <label class="flex-1 text-center cursor-pointer relative z-10">
                                         <input type="radio" name="items[0][type]" value="sell" class="peer sr-only" onchange="calculateRow(this)">
-                                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all rounded peer-checked:bg-red-600">JUAL</span>
+                                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all rounded peer-checked:bg-red-600">SELL</span>
                                     </label>
                                 </div>
                             </td>
@@ -721,11 +721,11 @@
                 <div class="flex bg-gray-200 rounded-lg p-1 relative w-full h-9">
                     <label class="flex-1 text-center cursor-pointer relative z-10">
                         <input type="radio" name="items[${rowCount}][type]" value="buy" class="peer sr-only" checked onchange="calculateRow(this)">
-                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all duration-200 rounded-md peer-checked:bg-green-600">BELI</span>
+                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all duration-200 rounded-md peer-checked:bg-green-600">BUY</span>
                     </label>
                     <label class="flex-1 text-center cursor-pointer relative z-10">
                         <input type="radio" name="items[${rowCount}][type]" value="sell" class="peer sr-only" onchange="calculateRow(this)">
-                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all duration-200 rounded-md peer-checked:bg-red-600">JUAL</span>
+                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all duration-200 rounded-md peer-checked:bg-red-600">SELL</span>
                     </label>
                 </div>
             `;
