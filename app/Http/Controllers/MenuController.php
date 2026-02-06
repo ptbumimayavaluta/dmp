@@ -146,11 +146,12 @@ class MenuController extends Controller
         
         // Validasi
         $rules = [
+            'no_nota'       => 'required|string', // <--- [BARU] Validasi No Nota
             'customer_name' => 'required|string',
-            'amount_foreign' => 'required|numeric|min:0',
-            'rate' => 'required|numeric|min:1',
-            'currency' => 'required|exists:currencies,code',
-            'customer_type' => 'required|in:INDIVIDUAL,CORPORATE', // Validasi Tipe
+            'amount_foreign'=> 'required|numeric|min:0',
+            'rate'          => 'required|numeric|min:1',
+            'currency'      => 'required|exists:currencies,code',
+            'customer_type' => 'required|in:INDIVIDUAL,CORPORATE', 
         ];
 
         // Validasi Korporasi
@@ -166,6 +167,8 @@ class MenuController extends Controller
             $newTotalIDR = $request->amount_foreign * $request->rate;
 
             $trx->update([
+                'no_nota'             => strtoupper($request->no_nota), // <--- [BARU] Simpan No Nota Baru
+                
                 // Data Utama & Tipe
                 'customer_type'       => $request->customer_type, 
                 'customer_name'       => strtoupper($request->customer_name),
@@ -198,7 +201,7 @@ class MenuController extends Controller
             AccountingService::recordTransaction($trx);
 
             DB::commit();
-            return redirect()->route('nasabah.index')->with('success', 'Data berhasil diperbarui.');
+            return redirect()->route('nasabah.index')->with('success', 'Data & Nota berhasil diperbarui.');
 
         } catch (\Exception $e) {
             DB::rollBack();
@@ -317,5 +320,20 @@ class MenuController extends Controller
         });
 
         return view('admin.customers.kyc', compact('month', 'year', 'kycData'));
+    }
+
+    /**
+     * 7. PRINT STRUK ULANG (THERMAL) - [BARU]
+     */
+    public function printStruk($id)
+    {
+        // Hanya Owner dan Admin yang boleh reprint dari menu ini
+        if (!in_array(auth()->user()->role, ['owner', 'admin'])) {
+            abort(403);
+        }
+
+        $transaction = Transaction::with(['branch', 'user'])->findOrFail($id);
+        
+        return view('admin.customers.print_struk', compact('transaction'));
     }
 }

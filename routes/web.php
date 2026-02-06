@@ -61,6 +61,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/nasabah/assessment', [AssessmentController::class, 'index'])->name('nasabah.assessment');
     Route::get('/nasabah/edit/{id}', [MenuController::class, 'edit'])->name('nasabah.edit');
     Route::put('/nasabah/update/{id}', [MenuController::class, 'update'])->name('nasabah.update');
+    Route::get('/nasabah/{id}/print', [App\Http\Controllers\MenuController::class, 'printStruk'])->name('nasabah.print');
     Route::delete('/nasabah-transaction/{id}', [MenuController::class, 'destroy'])->name('nasabah.destroy');
 
     // 2. Laporan Mutasi

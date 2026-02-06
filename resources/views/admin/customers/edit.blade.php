@@ -21,13 +21,17 @@
 
         {{-- INFO TRANSAKSI --}}
         <div class="bg-gray-50 px-6 py-4 border-b border-gray-200">
-            <div class="flex justify-between">
-                <div>
-                    <span class="text-xs font-bold text-gray-400 uppercase">No. Nota</span>
-                    <div class="font-mono font-bold text-lg text-primary">{{ $transaction->no_nota }}</div>
+            <div class="flex justify-between items-center">
+                <div class="w-1/2">
+                    <label class="block text-xs font-bold text-gray-500 uppercase mb-1">No. Nota (Bisa Diedit)</label>
+                    <input type="text" name="no_nota" 
+                           value="{{ old('no_nota', $transaction->no_nota) }}" 
+                           oninput="this.value = this.value.toUpperCase()"
+                           class="w-full md:w-2/3 border-gray-300 rounded p-2 text-lg font-mono font-bold text-primary focus:ring-primary focus:border-primary uppercase shadow-sm"
+                           required>
                 </div>
                 <div class="text-right">
-                    <span class="text-xs font-bold text-gray-400 uppercase">Tanggal</span>
+                    <span class="text-xs font-bold text-gray-400 uppercase">Tanggal Input</span>
                     <div class="font-bold text-gray-700">{{ $transaction->created_at->format('d/m/Y H:i') }}</div>
                 </div>
             </div>
