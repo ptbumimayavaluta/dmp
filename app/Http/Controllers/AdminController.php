@@ -288,6 +288,12 @@ class AdminController extends Controller
         $user->email = $request->email;
         $user->password = Hash::make($request->password);
         $user->role = $request->role; 
+        
+        // [PERBAIKAN 1] Jika Kasir, langsung set branch_id dari pilihan pertama
+        if ($request->role === 'cashier' && $request->has('branches')) {
+            $user->branch_id = $request->branches[0]; 
+        }
+
         $user->save();
 
         if ($request->role === 'cashier' && $request->has('branches')) {
@@ -322,10 +328,10 @@ class AdminController extends Controller
         $user = User::findOrFail($id);
         $currentUser = Auth::user();
 
+        // (Validasi keamanan tetap sama...)
         if ($user->id == 1 && $currentUser->id != 1) {
             return back()->withErrors(['email' => 'ANDA TIDAK MEMILIKI AKSES UNTUK MENGUBAH DATA OWNER (SUPER ADMIN)!']);
         }
-
         if ($currentUser->role === 'admin' && $user->role === 'admin' && $user->id !== $currentUser->id) {
              return back()->withErrors(['msg' => 'Akses Ditolak: Sesama Admin tidak boleh saling mengubah data.']);
         }
@@ -349,16 +355,31 @@ class AdminController extends Controller
             $dataToUpdate['password'] = Hash::make($request->password);
         }
 
+        // Simpan data dasar dulu
         $user->update($dataToUpdate);
 
+        // [PERBAIKAN UTAMA DISINI]
         if ($request->has('branches')) {
+            // 1. Update Surat Tugas (Relasi)
             $user->branches()->sync($request->branches);
+            
+            // 2. UPDATE JUGA KTP UTAMANYA (branch_id)
+            // Ambil cabang pertama yang dipilih sebagai Homebase
+            $mainBranch = $request->branches[0]; 
+            
+            // Paksa update kolom branch_id
+            $user->branch_id = $mainBranch;
+            $user->save(); 
+            
         } else {
+            // Jika cabang dikosongkan (misal jadi admin), hapus juga ID-nya
             $user->branches()->detach(); 
+            $user->branch_id = null;
+            $user->save();
         }
 
         return redirect()->route('admin.users.index')
-                         ->with('success', 'Data Pengguna Berhasil Diperbarui!');
+                         ->with('success', 'Data Pengguna & Lokasi Cabang Berhasil Diperbarui!');
     }
 
     public function userDestroy($id)
