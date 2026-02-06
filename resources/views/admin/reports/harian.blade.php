@@ -96,10 +96,10 @@
                     <thead class="bg-white text-primary border-b-2 border-primary uppercase text-xs font-bold tracking-wider">
                         <tr>
                             <th class="px-6 py-4 text-center">Modal Awal</th>
-                            <th class="px-6 py-4 text-center text-green-700">Masuk (In)</th>
-                            <th class="px-6 py-4 text-center text-red-700">Keluar (Out)</th>
+                            <th class="px-6 py-4 text-center text-green-700">Penjualan</th>
+                            <th class="px-6 py-4 text-center text-red-700">Pembelian</th>
                             <th class="px-6 py-4 text-center text-orange-600">Biaya Ops</th>
-                            <th class="px-6 py-4 text-center bg-gray-50 text-gray-800">Sisa Fisik</th>
+                            <th class="px-6 py-4 text-center bg-gray-50 text-gray-800">Saldo Akhir</th>
                             <th class="px-6 py-4 text-center bg-blue-50 text-primary">Total Aset</th>
                         </tr>
                     </thead>
@@ -191,8 +191,8 @@
                        <tr class="bg-white text-gray-800 text-[10px] uppercase font-bold text-center border-b border-gray-200">
                            <th class="p-2 border-r border-gray-100 bg-white sticky left-0 z-10 text-primary">MATA UANG</th>
                            <th class="p-2 border-r border-gray-100 text-gray-400" colspan="2">STOK AWAL</th>
-                           <th class="p-2 border-r border-gray-100 text-green-700 bg-green-50/30" colspan="2">BELI (MASUK)</th>
-                           <th class="p-2 border-r border-gray-100 text-red-700 bg-red-50/30" colspan="2">JUAL (KELUAR)</th>
+                           <th class="p-2 border-r border-gray-100 text-green-700 bg-green-50/30" colspan="2">Pembelian</th>
+                           <th class="p-2 border-r border-gray-100 text-red-700 bg-red-50/30" colspan="2">Penjualan</th>
                            <th class="p-2 text-primary bg-blue-50/30" colspan="3">STOK AKHIR</th>
                        </tr>
                        <tr class="bg-white text-gray-500 text-[10px] font-bold text-center border-b-2 border-primary tracking-wider">

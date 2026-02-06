@@ -348,8 +348,8 @@
                         <tr>
                             <th class="p-2 text-center align-middle border-b-2 border-primary text-primary bg-white sticky left-0 z-10" rowspan="2">KODE</th>
                             <th class="p-2 text-center border-b-2 border-primary border-l border-gray-100" colspan="2">STOK AWAL</th>
-                            <th class="p-2 text-center border-b-2 border-primary border-l border-gray-100" colspan="2">BELI (MASUK)</th>
-                            <th class="p-2 text-center border-b-2 border-primary border-l border-gray-100" colspan="2">JUAL (KELUAR)</th>
+                            <th class="p-2 text-center border-b-2 border-primary border-l border-gray-100" colspan="2">PEMBELIAN</th>
+                            <th class="p-2 text-center border-b-2 border-primary border-l border-gray-100" colspan="2">PENJUALAN</th>
                             <th class="p-2 text-center border-b-2 border-primary border-l border-gray-100" colspan="3">STOK AKHIR</th>
                         </tr>
                         <tr class="text-[10px] text-gray-500">
