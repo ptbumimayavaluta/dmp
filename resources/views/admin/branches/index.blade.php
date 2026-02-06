@@ -17,7 +17,7 @@
         <table class="w-full text-left border-collapse">
             <thead class="bg-gray-50 text-gray-600 uppercase text-xs font-bold">
                 <tr>
-                    {{-- 1. KOLOM ID (BARU) --}}
+                    {{-- [BARU] KOLOM ID DITAMBAHKAN --}}
                     <th class="p-4 border-b text-center w-16">ID</th>
                     
                     <th class="p-4 border-b">Nama Kantor</th>
@@ -30,7 +30,7 @@
                 @forelse($branches as $branch)
                 <tr class="hover:bg-blue-50/50 transition">
                     
-                    {{-- 1. TAMPILKAN ID --}}
+                    {{-- [BARU] TAMPILKAN ID --}}
                     <td class="p-4 text-center font-mono font-bold text-gray-500 bg-gray-50">
                         {{ $branch->id }}
                     </td>
@@ -57,7 +57,7 @@
                 </tr>
                 @empty
                 <tr>
-                    {{-- UPDATE COLSPAN JADI 5 KARENA KOLOM BERTAMBAH --}}
+                    {{-- UPDATE COLSPAN MENJADI 5 (Karena kolom nambah 1) --}}
                     <td colspan="5" class="p-8 text-center text-gray-400">
                         <div class="flex flex-col items-center">
                             <svg class="w-12 h-12 mb-2 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
