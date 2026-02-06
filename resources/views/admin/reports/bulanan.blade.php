@@ -159,11 +159,11 @@
                     <span class="text-sm font-mono font-bold text-gray-800">Rp {{ number_format($brankas['start']) }}</span>
                 </div>
                 <div class="p-4 bg-white border border-green-200 rounded-xl shadow-sm">
-                    <span class="text-[10px] text-green-600 font-bold uppercase block tracking-wider">PENJUALAN (IN)</span>
+                    <span class="text-[10px] text-green-600 font-bold uppercase block tracking-wider">PEMBELIAN</span>
                     <span class="text-sm font-mono font-bold text-green-700">Rp {{ number_format($brankas['in']) }}</span>
                 </div>
                 <div class="p-4 bg-white border border-red-200 rounded-xl shadow-sm">
-                    <span class="text-[10px] text-red-600 font-bold uppercase block tracking-wider">PEMBELIAN (OUT)</span>
+                    <span class="text-[10px] text-red-600 font-bold uppercase block tracking-wider">PENJUALAN</span>
                     <span class="text-sm font-mono font-bold text-red-700">Rp {{ number_format($brankas['out']) }}</span>
                 </div>
                 <div class="p-4 bg-white border border-orange-200 rounded-xl shadow-sm">
@@ -218,14 +218,14 @@
                         <td class="text-right">{{ number_format($valuation['start']) }}</td>
                     </tr>
                     <tr>
-                        <td>Penjualan (Masuk)</td>
+                        <td>Pembelian</td>
                         <td class="text-right">Rp {{ number_format($brankas['in']) }}</td>
                         
                         <td>Pembelian Valas (+)</td>
                         <td class="text-right">{{ number_format($brankas['out']) }}</td>
                     </tr>
                     <tr>
-                        <td>Pembelian (Keluar)</td>
+                        <td>Penjualan</td>
                         <td class="text-right">Rp {{ number_format($brankas['out']) }}</td>
                         
                         <td>Persediaan Akhir (-)</td>
