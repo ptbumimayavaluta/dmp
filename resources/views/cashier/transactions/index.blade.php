@@ -282,235 +282,194 @@
         @csrf
         <input type="hidden" name="transaction_date" id="hiddenDate" value="{{ date('Y-m-d') }}">
         
-        {{-- CARD 1: DATA NASABAH (STEP 1) - TAMPILAN TABEL TEGAS --}}
-        <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-6 overflow-hidden">
-            <div class="bg-gray-50 px-4 py-3 border-b border-gray-200 flex items-center gap-2">
+        {{-- CARD 1: DATA NASABAH (STEP 1) - TAMPILAN TABEL HORIZONTAL TEGAS --}}
+        <div class="bg-white rounded-lg shadow-sm border border-gray-400 mb-6 overflow-hidden">
+            <div class="bg-gray-100 px-4 py-2 border-b border-gray-400 flex items-center gap-2">
                 <span class="bg-primary text-white text-[10px] font-bold px-2 py-0.5 rounded">STEP 1</span>
-                <h3 class="font-bold text-gray-700 text-sm uppercase tracking-wide">Data Nasabah (KYC)</h3>
+                <h3 class="font-bold text-gray-800 text-sm uppercase tracking-wide">Data Nasabah (KYC)</h3>
             </div>
 
-            {{-- ALPINE JS LOGIC: Auto-Fill Lengkap --}}
+            {{-- ALPINE JS LOGIC --}}
             <div class="p-0" x-data="{ custType: 'INDIVIDUAL', ...customerAutocomplete() }">
                 
-                <table class="w-full text-sm text-left border-collapse">
-                    {{-- BARIS 1: TIPE NASABAH --}}
-                    <tr class="border-b border-gray-200">
-                        <td class="bg-gray-100 p-3 w-48 font-bold text-gray-600 uppercase text-xs border-r border-gray-200">
-                            Tipe Nasabah <span class="text-red-500">*</span>
-                        </td>
-                        <td class="p-3">
-                            <div class="flex gap-4">
-                                <label class="flex items-center gap-2 cursor-pointer">
-                                    <input type="radio" name="customer_type" value="INDIVIDUAL" x-model="custType" class="w-4 h-4 text-primary focus:ring-primary">
-                                    <span class="text-xs font-bold text-gray-700">PERORANGAN (Individu)</span>
-                                </label>
-                                <label class="flex items-center gap-2 cursor-pointer">
-                                    <input type="radio" name="customer_type" value="CORPORATE" x-model="custType" class="w-4 h-4 text-primary focus:ring-primary">
-                                    <span class="text-xs font-bold text-gray-700">KORPORASI (PT/CV)</span>
-                                </label>
-                            </div>
-                        </td>
-                    </tr>
-
-                    {{-- BARIS 2: NO NOTA (AUTO CAPITAL) --}}
-                    <tr class="border-b border-gray-200">
-                        <td class="bg-gray-100 p-3 font-bold text-gray-600 uppercase text-xs border-r border-gray-200">
-                            No. Nota
-                        </td>
-                        <td class="p-3">
-                            {{-- PERUBAHAN DISINI: oninput uppercase & class uppercase --}}
-                            <input type="text" name="no_nota" 
-                                value="{{ old('no_nota') }}" 
-                                oninput="this.value = this.value.toUpperCase()"
-                                class="w-full md:w-1/3 border-gray-300 rounded p-1.5 text-xs font-bold font-mono bg-yellow-50 uppercase focus:ring-primary focus:border-primary" 
-                                placeholder="AUTO (KOSONGKAN JIKA BARU)">
-                            <span class="text-[10px] text-gray-400 ml-2 italic">*Otomatis Kapital</span>
-                        </td>
-                    </tr>
-
-                    {{-- BARIS 3: NAMA NASABAH (AUTOCOMPLETE) --}}
-                    <tr class="border-b border-gray-200">
-                        <td class="bg-gray-100 p-3 font-bold text-gray-600 uppercase text-xs border-r border-gray-200">
-                            <span x-text="custType == 'INDIVIDUAL' ? 'Nama Lengkap' : 'Nama Perusahaan'"></span> <span class="text-red-500">*</span>
-                        </td>
-                        <td class="p-3 relative">
-                            <input type="text" name="customer_name" x-model="search" @input="filterCustomers()" @click.away="open = false" autocomplete="off" 
-                                class="w-full border-gray-300 rounded p-1.5 text-xs font-bold uppercase focus:ring-primary focus:border-primary" 
-                                placeholder="KETIK NAMA UNTUK CARI..." required>
-                            
-                            {{-- Dropdown Autocomplete --}}
-                            <div x-show="open && filteredList.length > 0" class="absolute z-50 bg-white w-full max-w-lg border border-gray-200 rounded shadow-xl mt-1 max-h-40 overflow-y-auto" style="display: none;">
-                                <ul>
-                                    <template x-for="cust in filteredList" :key="cust.customer_identity_no">
-                                        <li @click="selectCustomer(cust)" class="p-2 hover:bg-blue-50 cursor-pointer border-b border-gray-50 last:border-0 transition">
-                                            <div class="font-bold text-gray-800 text-xs uppercase" x-text="cust.customer_name"></div>
-                                            <div class="text-[10px] text-gray-500 font-mono">
-                                                <span x-text="cust.customer_identity_no"></span>
-                                                <span x-text="cust.customer_type == 'CORPORATE' ? '(KORP)' : ''" class="font-bold text-blue-600"></span>
-                                            </div>
-                                        </li>
-                                    </template>
-                                </ul>
-                            </div>
-                        </td>
-                    </tr>
-
-                    {{-- BARIS 4: IDENTITAS (TIPE & NO) --}}
-                    <tr class="border-b border-gray-200">
-                        <td class="bg-gray-100 p-3 font-bold text-gray-600 uppercase text-xs border-r border-gray-200">
-                            Identitas (KTP/Pass) <span class="text-red-500">*</span>
-                        </td>
-                        <td class="p-3">
-                            <div class="flex gap-2">
-                                <select name="customer_id_type" x-model="formData.type" class="w-24 border-gray-300 rounded p-1.5 text-xs font-bold focus:ring-primary focus:border-primary">
-                                    <template x-if="custType == 'INDIVIDUAL'">
-                                        <optgroup label="Perorangan">
-                                            <option value="KTP">KTP</option>
-                                            <option value="PASPOR">PASPOR</option>
-                                            <option value="SIM">SIM</option>
-                                            <option value="KITAS">KITAS</option>
-                                            <option value="Lainnya">Lainnya</option>
-                                        </optgroup>
-                                    </template>
-                                    <template x-if="custType == 'CORPORATE'">
-                                        <optgroup label="Korporasi">
-                                            <option value="NIB">NIB</option>
-                                            <option value="NPWP">NPWP</option>
-                                            <option value="SK">SK MENKUMHAM</option>
-                                        </optgroup>
-                                    </template>
-                                </select>
-                                <input type="text" name="customer_identity_no" x-model="formData.identity" class="flex-1 border-gray-300 rounded p-1.5 text-xs font-bold font-mono uppercase focus:ring-primary focus:border-primary" placeholder="NOMOR IDENTITAS" required>
-                            </div>
-                        </td>
-                    </tr>
-
-                    {{-- BARIS 5: GENDER & TANGGAL LAHIR --}}
-                    <tr class="border-b border-gray-200">
-                        <td class="bg-gray-100 p-3 font-bold text-gray-600 uppercase text-xs border-r border-gray-200">
-                            Detail Personal
-                        </td>
-                        <td class="p-3">
-                            <div class="grid grid-cols-2 gap-4">
-                                {{-- Gender (Wajib jika Perorangan) --}}
-                                <div x-show="custType == 'INDIVIDUAL'" class="flex items-center gap-2 border-r border-gray-200 pr-4">
-                                    <span class="text-[10px] font-bold text-gray-400 uppercase">Gender:</span>
-                                    <div class="flex gap-3">
-                                        <label class="flex items-center gap-1 cursor-pointer">
-                                            <input type="radio" name="customer_gender" value="L" x-model="formData.gender" class="w-3 h-3 text-primary">
-                                            <span class="text-xs font-bold text-gray-700">PRIA</span>
-                                        </label>
-                                        <label class="flex items-center gap-1 cursor-pointer">
-                                            <input type="radio" name="customer_gender" value="P" x-model="formData.gender" class="w-3 h-3 text-primary">
-                                            <span class="text-xs font-bold text-gray-700">WANITA</span>
-                                        </label>
-                                    </div>
-                                </div>
-                                
-                                {{-- Tanggal Lahir (OPSIONAL) --}}
-                                <div class="flex items-center gap-2">
-                                    <span class="text-[10px] font-bold text-gray-400 uppercase whitespace-nowrap" x-text="custType == 'INDIVIDUAL' ? 'Tgl Lahir (Opsional):' : 'Tgl Berdiri (Opsional):'"></span>
-                                    {{-- PERUBAHAN: Atribut 'required' SUDAHDIHAPUS di bawah ini --}}
-                                    <input type="date" name="customer_dob" x-model="formData.dob" class="border-gray-300 rounded p-1 text-xs font-bold uppercase focus:ring-primary focus:border-primary w-full text-gray-600">
-                                </div>
-                            </div>
-                        </td>
-                    </tr>
-
-                    {{-- BARIS 6: PEKERJAAN & NEGARA --}}
-                    <tr class="border-b border-gray-200">
-                        <td class="bg-gray-100 p-3 font-bold text-gray-600 uppercase text-xs border-r border-gray-200">
-                            Info Tambahan
-                        </td>
-                        <td class="p-3">
-                            <div class="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-[9px] font-bold text-gray-400 uppercase mb-0.5">
-                                        <span x-text="custType == 'INDIVIDUAL' ? 'Pekerjaan' : 'Bidang Usaha'"></span>
+                {{-- TABEL LAYOUT: JUDUL DI ATAS, INPUT DI BAWAH (SEPERTI TABEL VALAS) --}}
+                <table class="w-full text-sm border-collapse">
+                    
+                    {{-- BARIS 1: TIPE, NOTA, NAMA --}}
+                    <thead>
+                        <tr class="bg-blue-50 text-xs text-gray-700 uppercase">
+                            <th class="border border-gray-400 px-3 py-1 text-left w-1/4">Tipe Nasabah <span class="text-red-500">*</span></th>
+                            <th class="border border-gray-400 px-3 py-1 text-left w-1/4">No. Nota (Auto)</th>
+                            <th class="border border-gray-400 px-3 py-1 text-left w-2/4">
+                                <span x-text="custType == 'INDIVIDUAL' ? 'Nama Lengkap' : 'Nama Perusahaan'"></span> <span class="text-red-500">*</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="bg-white">
+                            {{-- Input Tipe --}}
+                            <td class="border border-gray-400 px-3 py-2 align-top">
+                                <div class="flex gap-3 mt-1">
+                                    <label class="flex items-center gap-1 cursor-pointer">
+                                        <input type="radio" name="customer_type" value="INDIVIDUAL" x-model="custType" class="w-4 h-4 text-primary focus:ring-primary">
+                                        <span class="text-xs font-bold text-gray-700">PRIBADI</span>
                                     </label>
-                                    <input type="text" name="customer_job" x-model="formData.job" class="w-full border-gray-300 rounded p-1.5 text-xs font-bold uppercase focus:ring-primary focus:border-primary" required>
+                                    <label class="flex items-center gap-1 cursor-pointer">
+                                        <input type="radio" name="customer_type" value="CORPORATE" x-model="custType" class="w-4 h-4 text-primary focus:ring-primary">
+                                        <span class="text-xs font-bold text-gray-700">PERUSAHAAN</span>
+                                    </label>
                                 </div>
-                                <div>
-                                    <label class="block text-[9px] font-bold text-gray-400 uppercase mb-0.5">Negara Asal</label>
-                                    <input type="text" name="customer_country" x-model="formData.country" class="w-full border-gray-300 rounded p-1.5 text-xs font-bold uppercase focus:ring-primary focus:border-primary" required>
+                            </td>
+                            
+                            {{-- Input Nota (Auto Capital) --}}
+                            <td class="border border-gray-400 px-3 py-2 align-top">
+                                <input type="text" name="no_nota" 
+                                    value="{{ old('no_nota') }}" 
+                                    oninput="this.value = this.value.toUpperCase()"
+                                    class="w-full border-gray-300 rounded p-1 text-xs font-bold font-mono uppercase bg-yellow-50 focus:ring-primary focus:border-primary" 
+                                    placeholder="AUTO (KOSONGKAN)">
+                            </td>
+
+                            {{-- Input Nama (Autocomplete) --}}
+                            <td class="border border-gray-400 px-3 py-2 align-top relative">
+                                <input type="text" name="customer_name" x-model="search" @input="filterCustomers()" @click.away="open = false" autocomplete="off" 
+                                    class="w-full border-gray-300 rounded p-1 text-xs font-bold uppercase focus:ring-primary focus:border-primary" 
+                                    placeholder="KETIK UNTUK CARI..." required>
+                                
+                                {{-- Dropdown Hasil Cari --}}
+                                <div x-show="open && filteredList.length > 0" class="absolute z-50 bg-white w-full left-0 border border-gray-400 shadow-xl mt-1 max-h-40 overflow-y-auto" style="display: none;">
+                                    <ul>
+                                        <template x-for="cust in filteredList" :key="cust.customer_identity_no">
+                                            <li @click="selectCustomer(cust)" class="p-2 hover:bg-blue-100 cursor-pointer border-b border-gray-200 text-xs">
+                                                <div class="font-bold text-gray-800 uppercase" x-text="cust.customer_name"></div>
+                                                <div class="text-[10px] text-gray-600">
+                                                    ID: <span x-text="cust.customer_identity_no"></span> | <span x-text="cust.customer_address"></span>
+                                                </div>
+                                            </li>
+                                        </template>
+                                    </ul>
                                 </div>
-                            </div>
-                        </td>
-                    </tr>
+                            </td>
+                        </tr>
+                    </tbody>
 
-                    {{-- BARIS 7: ALAMAT LENGKAP --}}
-                    <tr class="border-b border-gray-200">
-                        <td class="bg-gray-100 p-3 font-bold text-gray-600 uppercase text-xs border-r border-gray-200">
-                            Alamat Lengkap <span class="text-red-500">*</span>
-                        </td>
-                        <td class="p-3">
-                            <input type="text" name="customer_address" x-model="formData.address" class="w-full border-gray-300 rounded p-1.5 text-xs font-bold uppercase focus:ring-primary focus:border-primary" placeholder="JALAN, NOMOR, KOTA" required>
-                        </td>
-                    </tr>
-
-                    {{-- BARIS 8: APU PPT (SUMBER DANA) --}}
-                    <tr class="border-b border-gray-200 bg-yellow-50/30">
-                        <td class="bg-yellow-100/50 p-3 font-bold text-yellow-800 uppercase text-xs border-r border-yellow-200">
-                            Data APU-PPT
-                        </td>
-                        <td class="p-3">
-                            <div class="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-[9px] font-bold text-gray-400 uppercase mb-0.5">Sumber Dana</label>
-                                    <select name="source_of_funds" x-model="formData.source" class="w-full border-gray-300 rounded p-1.5 text-xs font-bold bg-white focus:ring-primary focus:border-primary" required>
-                                        <option value="">-- PILIH --</option>
-                                        <option value="GAJI">GAJI / UPAH</option>
-                                        <option value="HASIL USAHA">HASIL USAHA</option>
-                                        <option value="WARISAN">WARISAN</option>
-                                        <option value="TABUNGAN">TABUNGAN</option>
-                                        <option value="JUAL ASET">PENJUALAN ASET</option>
-                                        <option value="LAINNYA">LAINNYA</option>
+                    {{-- BARIS 2: IDENTITAS, DETAIL, INFO --}}
+                    <thead>
+                        <tr class="bg-blue-50 text-xs text-gray-700 uppercase">
+                            <th class="border border-gray-400 px-3 py-1 text-left">Identitas (KTP/Pass) <span class="text-red-500">*</span></th>
+                            <th class="border border-gray-400 px-3 py-1 text-left">Detail Personal</th>
+                            <th class="border border-gray-400 px-3 py-1 text-left">Info Pekerjaan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="bg-white">
+                            {{-- Input Identitas --}}
+                            <td class="border border-gray-400 px-3 py-2 align-top">
+                                <div class="flex gap-1">
+                                    <select name="customer_id_type" x-model="formData.type" class="w-20 border-gray-300 rounded p-1 text-xs font-bold">
+                                        <option value="KTP">KTP</option>
+                                        <option value="PASPOR">PASPOR</option>
+                                        <option value="SIM">SIM</option>
+                                        <option value="KITAS">KITAS</option>
                                     </select>
+                                    <input type="text" name="customer_identity_no" x-model="formData.identity" class="flex-1 border-gray-300 rounded p-1 text-xs font-bold font-mono uppercase" placeholder="NOMOR ID" required>
                                 </div>
-                                <div>
-                                    <label class="block text-[9px] font-bold text-gray-400 uppercase mb-0.5">Tujuan Transaksi</label>
-                                    <select name="transaction_purpose" x-model="formData.purpose" class="w-full border-gray-300 rounded p-1.5 text-xs font-bold bg-white focus:ring-primary focus:border-primary" required>
-                                        <option value="">-- PILIH --</option>
-                                        <option value="LIVING COST">BIAYA HIDUP</option>
-                                        <option value="BISNIS">BISNIS</option>
-                                        <option value="WISATA">WISATA / TRAVEL</option>
-                                        <option value="PENDIDIKAN">PENDIDIKAN</option>
-                                        <option value="INVESTASI">INVESTASI</option>
-                                        <option value="LAINNYA">LAINNYA</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </td>
-                    </tr>
+                            </td>
 
-                    {{-- BARIS 9: PIC (KHUSUS KORPORASI) --}}
-                    <tr x-show="custType == 'CORPORATE'" style="display: none;" class="bg-blue-50/30">
-                        <td class="bg-blue-100/50 p-3 font-bold text-blue-800 uppercase text-xs border-r border-blue-200">
-                            Data Pengurus (PIC)
-                        </td>
-                        <td class="p-3">
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-[9px] font-bold text-blue-400 uppercase mb-0.5">Nama Pengurus</label>
-                                    <input type="text" name="representative_name" x-model="formData.pic_name" class="w-full border-gray-300 rounded p-1.5 text-xs font-bold uppercase" placeholder="NAMA SESUAI ID">
-                                </div>
-                                <div class="flex gap-2">
-                                    <div class="w-20">
-                                        <label class="block text-[9px] font-bold text-blue-400 uppercase mb-0.5">Tipe ID</label>
-                                        <select name="representative_id_type" x-model="formData.pic_id_type" class="w-full border-gray-300 rounded p-1.5 text-xs font-bold">
-                                            <option value="KTP">KTP</option>
-                                            <option value="PASPOR">PASPOR</option>
-                                            <option value="SIM">SIM</option>
+                            {{-- Input Gender & Lahir --}}
+                            <td class="border border-gray-400 px-3 py-2 align-top">
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div x-show="custType == 'INDIVIDUAL'">
+                                        <select name="customer_gender" x-model="formData.gender" class="w-full border-gray-300 rounded p-1 text-xs">
+                                            <option value="L">PRIA</option>
+                                            <option value="P">WANITA</option>
                                         </select>
                                     </div>
-                                    <div class="flex-1">
-                                        <label class="block text-[9px] font-bold text-blue-400 uppercase mb-0.5">No. ID</label>
-                                        <input type="text" name="representative_id_no" x-model="formData.pic_id_no" class="w-full border-gray-300 rounded p-1.5 text-xs font-bold uppercase" placeholder="NOMOR ID">
+                                    <div :class="custType == 'CORPORATE' ? 'col-span-2' : ''">
+                                        {{-- TANGGAL LAHIR OPSIONAL --}}
+                                        <input type="date" name="customer_dob" x-model="formData.dob" class="w-full border-gray-300 rounded p-1 text-xs uppercase text-gray-500" title="Tanggal Lahir (Opsional)">
                                     </div>
                                 </div>
-                            </div>
-                        </td>
-                    </tr>
+                            </td>
+
+                            {{-- Input Pekerjaan & Negara --}}
+                            <td class="border border-gray-400 px-3 py-2 align-top">
+                                <div class="grid grid-cols-2 gap-2">
+                                    <input type="text" name="customer_job" x-model="formData.job" class="w-full border-gray-300 rounded p-1 text-xs font-bold uppercase" placeholder="PEKERJAAN" required>
+                                    <input type="text" name="customer_country" x-model="formData.country" class="w-full border-gray-300 rounded p-1 text-xs font-bold uppercase" placeholder="NEGARA" required>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+
+                    {{-- BARIS 3: ALAMAT & APU PPT --}}
+                    <thead>
+                        <tr class="bg-blue-50 text-xs text-gray-700 uppercase">
+                            <th class="border border-gray-400 px-3 py-1 text-left">Alamat Lengkap <span class="text-red-500">*</span></th>
+                            <th class="border border-gray-400 px-3 py-1 text-left">Sumber Dana <span class="text-red-500">*</span></th>
+                            <th class="border border-gray-400 px-3 py-1 text-left">Tujuan Transaksi <span class="text-red-500">*</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="bg-white">
+                            {{-- Input Alamat --}}
+                            <td class="border border-gray-400 px-3 py-2 align-top">
+                                <input type="text" name="customer_address" x-model="formData.address" class="w-full border-gray-300 rounded p-1 text-xs font-bold uppercase" placeholder="JALAN, NO, KOTA" required>
+                            </td>
+
+                            {{-- Input Sumber Dana --}}
+                            <td class="border border-gray-400 px-3 py-2 align-top bg-yellow-50/50">
+                                <select name="source_of_funds" x-model="formData.source" class="w-full border-gray-300 rounded p-1 text-xs font-bold" required>
+                                    <option value="">-- PILIH --</option>
+                                    <option value="GAJI">GAJI / UPAH</option>
+                                    <option value="HASIL USAHA">HASIL USAHA</option>
+                                    <option value="TABUNGAN">TABUNGAN</option>
+                                    <option value="JUAL ASET">JUAL ASET</option>
+                                    <option value="LAINNYA">LAINNYA</option>
+                                </select>
+                            </td>
+
+                            {{-- Input Tujuan --}}
+                            <td class="border border-gray-400 px-3 py-2 align-top bg-yellow-50/50">
+                                <select name="transaction_purpose" x-model="formData.purpose" class="w-full border-gray-300 rounded p-1 text-xs font-bold" required>
+                                    <option value="">-- PILIH --</option>
+                                    <option value="WISATA">WISATA</option>
+                                    <option value="BISNIS">BISNIS</option>
+                                    <option value="LIVING COST">BIAYA HIDUP</option>
+                                    <option value="INVESTASI">INVESTASI</option>
+                                    <option value="LAINNYA">LAINNYA</option>
+                                </select>
+                            </td>
+                        </tr>
+                    </tbody>
+
+                    {{-- BARIS 4: KHUSUS KORPORASI (PIC) --}}
+                    <tbody x-show="custType == 'CORPORATE'" style="display: none;">
+                        <tr class="bg-purple-50 text-xs text-purple-900 uppercase">
+                            <th class="border border-gray-400 px-3 py-1 text-left" colspan="3">Data Pengurus / Penanggung Jawab (PIC)</th>
+                        </tr>
+                        <tr>
+                            <td class="border border-gray-400 px-3 py-2 align-top" colspan="3">
+                                <div class="grid grid-cols-3 gap-4">
+                                    <div>
+                                        <label class="text-[9px] font-bold text-purple-700 block mb-1">NAMA PENGURUS</label>
+                                        <input type="text" name="representative_name" x-model="formData.pic_name" class="w-full border-gray-300 rounded p-1 text-xs font-bold uppercase">
+                                    </div>
+                                    <div>
+                                        <label class="text-[9px] font-bold text-purple-700 block mb-1">TIPE ID</label>
+                                        <select name="representative_id_type" x-model="formData.pic_id_type" class="w-full border-gray-300 rounded p-1 text-xs">
+                                            <option value="KTP">KTP</option>
+                                            <option value="PASPOR">PASPOR</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="text-[9px] font-bold text-purple-700 block mb-1">NO. ID PENGURUS</label>
+                                        <input type="text" name="representative_id_no" x-model="formData.pic_id_no" class="w-full border-gray-300 rounded p-1 text-xs font-bold uppercase">
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
 
                 </table>
             </div>
@@ -561,8 +520,9 @@
                             <td class="p-2 align-top">
                                 <input type="text" inputmode="numeric" name="items[0][amount_foreign]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs font-bold focus:border-primary focus:ring-primary outline-none h-8" onkeyup="formatNumber(this)" required>
                             </td>
+                            {{-- MODIFIKASI 1: INPUT RATE BARIS PERTAMA --}}
                             <td class="p-2 align-top">
-                                <input type="text" inputmode="numeric" name="items[0][rate]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs focus:border-primary focus:ring-primary outline-none h-8" onkeyup="formatNumber(this)" required>
+                                <input type="number" step="any" name="items[0][rate]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs focus:border-primary focus:ring-primary outline-none h-8" oninput="calculateRow(this)" required>
                             </td>
                             <td class="p-2 align-top">
                                 <input type="text" readonly class="w-full bg-gray-50 border border-gray-200 rounded text-right font-bold text-gray-900 total-display text-xs px-2 py-2 font-mono outline-none h-8" value="0">
@@ -731,6 +691,7 @@
                 </div>
             `;
 
+            /* MODIFIKASI 2: SCRIPT ADD ROW JUGA PAKAI INPUT NUMBER UNTUK RATE */
             newRow.innerHTML = `
                 <td class="p-2 w-28 align-top">${toggleHtml}</td>
                 <td class="p-2 align-top">
@@ -740,7 +701,7 @@
                     <input type="text" inputmode="numeric" name="items[${rowCount}][amount_foreign]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs font-bold focus:border-primary focus:ring-primary outline-none h-9" onkeyup="formatNumber(this)" required>
                 </td>
                 <td class="p-2 align-top">
-                    <input type="text" inputmode="numeric" name="items[${rowCount}][rate]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs focus:border-primary focus:ring-primary outline-none h-9" onkeyup="formatNumber(this)" required>
+                    <input type="number" step="any" name="items[${rowCount}][rate]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs focus:border-primary focus:ring-primary outline-none h-9" oninput="calculateRow(this)" required>
                 </td>
                 <td class="p-2 align-top">
                     <input type="text" readonly class="w-full bg-gray-50 border border-gray-200 rounded text-right font-bold text-gray-900 total-display text-xs px-2 py-2 font-mono outline-none h-9" value="0">
@@ -768,7 +729,8 @@
         function calculateRow(element) {
             const row = element.closest('tr');
             let amount = parseNumber(row.querySelector('input[name*="[amount_foreign]"]').value);
-            let rate = parseNumber(row.querySelector('input[name*="[rate]"]').value);
+            /* MODIFIKASI 3: HITUNG RATE MURNI (TANPA PARSE RIBUAN) */
+            let rate = parseFloat(row.querySelector('input[name*="[rate]"]').value) || 0;
             let total = amount * rate;
             row.querySelector('.total-display').value = new Intl.NumberFormat('id-ID').format(total);
             calculateGrandTotal();
@@ -778,7 +740,8 @@
             let grandTotal = 0;
             document.querySelectorAll('#tableBody tr').forEach(row => {
                 let amount = parseNumber(row.querySelector('input[name*="[amount_foreign]"]').value);
-                let rate = parseNumber(row.querySelector('input[name*="[rate]"]').value);
+                /* MODIFIKASI 4: HITUNG GRAND TOTAL JUGA MURNI */
+                let rate = parseFloat(row.querySelector('input[name*="[rate]"]').value) || 0;
                 grandTotal += (amount * rate);
             });
             document.getElementById('grandTotal').innerText = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(grandTotal);
@@ -786,7 +749,8 @@
 
         document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('transactionForm').addEventListener('submit', function(e) {
-                let inputs = this.querySelectorAll('input[name*="amount_foreign"], input[name*="rate"]');
+                /* MODIFIKASI 5: JANGAN FORMAT ULANG KOLOM RATE SAAT SUBMIT */
+                let inputs = this.querySelectorAll('input[name*="amount_foreign"]');
                 inputs.forEach(input => {
                     input.value = parseNumber(input.value); 
                 });
