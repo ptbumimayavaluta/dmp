@@ -96,8 +96,8 @@
                     <thead class="bg-white text-primary border-b-2 border-primary uppercase text-xs font-bold tracking-wider">
                         <tr>
                             <th class="px-6 py-4 text-center">Modal Awal</th>
-                            <th class="px-6 py-4 text-center text-green-700">Penjualan</th>
-                            <th class="px-6 py-4 text-center text-red-700">Pembelian</th>
+                            <th class="px-6 py-4 text-center text-green-700">Pembelian</th>
+                            <th class="px-6 py-4 text-center text-red-700">Penjualan</th>
                             <th class="px-6 py-4 text-center text-orange-600">Biaya Ops</th>
                             <th class="px-6 py-4 text-center bg-gray-50 text-gray-800">Saldo Akhir</th>
                             <th class="px-6 py-4 text-center bg-blue-50 text-primary">Total Aset</th>
