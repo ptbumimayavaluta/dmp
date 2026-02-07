@@ -152,7 +152,9 @@ class MenuController extends Controller
             'amount_foreign'=> 'required|numeric|min:0',
             'rate'          => 'required|numeric|min:1',
             'currency'      => 'required|exists:currencies,code',
-            'customer_type' => 'required|in:INDIVIDUAL,CORPORATE', 
+            'customer_type' => 'required|in:INDIVIDUAL,CORPORATE',
+            'customer_dob'  => 'nullable|date',
+
         ];
 
         // Validasi Korporasi

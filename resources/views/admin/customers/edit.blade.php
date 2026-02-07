@@ -117,7 +117,9 @@
                     <label class="block text-xs font-bold text-gray-500 uppercase mb-1">
                         <span x-text="custType == 'INDIVIDUAL' ? 'Tgl Lahir' : 'Tgl Pendirian'"></span>
                     </label>
-                    <input type="date" name="customer_dob" value="{{ old('customer_dob', $transaction->customer_dob) }}" class="w-full border-gray-300 rounded p-2 text-sm" required>
+                    <input type="date" name="customer_dob" 
+                           value="{{ old('customer_dob', $transaction->customer_dob ? \Carbon\Carbon::parse($transaction->customer_dob)->format('Y-m-d') : '') }}" 
+                           class="w-full border-gray-300 rounded p-2 text-sm text-gray-600">
                 </div>
             </div>
 
