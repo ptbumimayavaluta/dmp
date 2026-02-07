@@ -30,9 +30,12 @@
                            class="w-full md:w-2/3 border-gray-300 rounded p-2 text-lg font-mono font-bold text-primary focus:ring-primary focus:border-primary uppercase shadow-sm"
                            required>
                 </div>
-                <div class="text-right">
-                    <span class="text-xs font-bold text-gray-400 uppercase">Tanggal Input</span>
-                    <div class="font-bold text-gray-700">{{ $transaction->created_at->format('d/m/Y H:i') }}</div>
+                <div class="text-right w-1/3">
+                    <label class="block text-xs font-bold text-gray-500 uppercase mb-1">Tanggal Transaksi (Edit)</label>
+                    <input type="datetime-local" name="created_at" 
+                        value="{{ old('created_at', $transaction->created_at->format('Y-m-d\TH:i')) }}" 
+                        class="w-full border-gray-300 rounded p-2 text-sm font-bold text-gray-700 focus:ring-primary focus:border-primary shadow-sm text-right"
+                        required>
                 </div>
             </div>
         </div>

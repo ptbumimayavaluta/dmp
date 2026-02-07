@@ -146,7 +146,8 @@ class MenuController extends Controller
         
         // Validasi
         $rules = [
-            'no_nota'       => 'required|string', // <--- [BARU] Validasi No Nota
+            'created_at'    => 'required|date',
+            'no_nota'       => 'required|string',
             'customer_name' => 'required|string',
             'amount_foreign'=> 'required|numeric|min:0',
             'rate'          => 'required|numeric|min:1',
@@ -167,7 +168,8 @@ class MenuController extends Controller
             $newTotalIDR = $request->amount_foreign * $request->rate;
 
             $trx->update([
-                'no_nota'             => strtoupper($request->no_nota), // <--- [BARU] Simpan No Nota Baru
+                'created_at'          => $request->created_at,
+                'no_nota'             => strtoupper($request->no_nota),
                 
                 // Data Utama & Tipe
                 'customer_type'       => $request->customer_type, 
