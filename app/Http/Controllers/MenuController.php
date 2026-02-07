@@ -146,8 +146,8 @@ class MenuController extends Controller
         
         // Validasi
         $rules = [
-            'created_at'    => 'required|date',
-            'no_nota'       => 'required|string',
+            'created_at'    => 'required|date', // <--- Validasi Tanggal Wajib Ada
+            'no_nota'       => 'required|string', 
             'customer_name' => 'required|string',
             'amount_foreign'=> 'required|numeric|min:0',
             'rate'          => 'required|numeric|min:1',
@@ -167,8 +167,8 @@ class MenuController extends Controller
         try {
             $newTotalIDR = $request->amount_foreign * $request->rate;
 
-            $trx->update([
-                'created_at'          => $request->created_at,
+            // 1. UPDATE DATA BIASA (Pakai fill agar rapi)
+            $trx->fill([
                 'no_nota'             => strtoupper($request->no_nota),
                 
                 // Data Utama & Tipe
@@ -198,12 +198,19 @@ class MenuController extends Controller
                 'type'                => $request->type
             ]);
 
-            // Reset Jurnal
+            // 2. PAKSA UPDATE TANGGAL (KUNCI RAHASIANYA DISINI)
+            // Kita set manual properti created_at agar tidak diblokir oleh Laravel
+            $trx->created_at = $request->created_at;
+
+            // 3. SIMPAN KE DATABASE
+            $trx->save();
+
+            // Reset Jurnal Akuntansi dengan Data & Tanggal Baru
             AccountingService::deleteTransactionJournal($trx->transaction_code);
             AccountingService::recordTransaction($trx);
 
             DB::commit();
-            return redirect()->route('nasabah.index')->with('success', 'Data & Nota berhasil diperbarui.');
+            return redirect()->route('nasabah.index')->with('success', 'Data & Tanggal berhasil diperbarui.');
 
         } catch (\Exception $e) {
             DB::rollBack();
