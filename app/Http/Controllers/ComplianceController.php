@@ -17,23 +17,20 @@ class ComplianceController extends Controller
 {
     // ================= DTTOT (DAFTAR TERDUGA TERORIS) =================
     
-    public function dttotIndex(Request $request) // Tambahkan Request $request
+    public function dttotIndex(Request $request)
     {
-        // Logika Pencarian
         $query = DttotList::query();
 
         if ($request->has('search') && $request->search != '') {
             $search = $request->search;
             $query->where(function($q) use ($search) {
                 $q->where('name', 'LIKE', '%' . $search . '%')
-                  ->orWhere('description', 'LIKE', '%' . $search . '%') // Cari juga di alias/keterangan
+                  ->orWhere('description', 'LIKE', '%' . $search . '%')
                   ->orWhere('birth_info', 'LIKE', '%' . $search . '%');
             });
         }
 
         $lists = $query->orderBy('created_at', 'desc')->paginate(50);
-        
-        // Append agar saat pindah halaman (pagination), hasil search tidak hilang
         $lists->appends(['search' => $request->search]);
 
         return view('admin.compliance.dttot', compact('lists'));
@@ -41,8 +38,12 @@ class ComplianceController extends Controller
 
     public function dttotStore(Request $request)
     {
+        // [FIX ERROR 500] NAIKKAN LIMIT MEMORY & WAKTU KHUSUS UNTUK PROSES INI
+        ini_set('memory_limit', '1024M'); // Naikkan jadi 1GB (Aman untuk PDF besar)
+        ini_set('max_execution_time', '600'); // Naikkan jadi 10 Menit
+
         $request->validate([
-            'pdf_file' => 'required|mimes:pdf|max:10000', // Max 10MB
+            'pdf_file' => 'required|mimes:pdf|max:20480', // Max 20MB (Sesuaikan dengan Nginx)
         ]);
 
         try {
@@ -65,11 +66,11 @@ class ComplianceController extends Controller
             $count = 0;
 
             foreach ($entries as $entry) {
-                // A. AMBIL NAMA (Potong max 250 karakter agar database aman)
+                // A. AMBIL NAMA
                 preg_match('/Nama\s*:\s*(.*?)(?=\s*Nama alias|\s*Tempat|\s*Kewarganegaraan)/i', $entry, $mName);
                 $name = isset($mName[1]) ? substr(trim($mName[1]), 0, 250) : 'Unknown';
 
-                // B. AMBIL ALIAS (Simpan terpisah)
+                // B. AMBIL ALIAS
                 $aliasInfo = "";
                 preg_match('/Nama alias\s*:\s*(.*?)(?=\s*Tempat|\s*Kewarganegaraan)/i', $entry, $mAlias);
                 if (!empty($mAlias[1]) && trim($mAlias[1]) != '-') {
@@ -88,15 +89,14 @@ class ComplianceController extends Controller
 
                 if (strlen($name) < 3) continue;
 
-                // GABUNGKAN ALIAS KE DESCRIPTION (Agar muat banyak)
                 $description = "Import Otomatis PDF. " . $aliasInfo;
 
                 DttotList::create([
-                    'name' => strtoupper($name), // Nama Utama saja
+                    'name' => strtoupper($name),
                     'birth_info' => $birthInfo,
                     'address' => $address,
                     'nationality' => $nationality,
-                    'description' => $description, // Alias panjang masuk sini
+                    'description' => $description,
                     'source_doc' => $file->getClientOriginalName()
                 ]);
                 
@@ -114,12 +114,11 @@ class ComplianceController extends Controller
         }
     }
 
-    // FITUR: HAPUS SEMUA DATA (RESET)
     public function dttotTruncate()
     {
         try {
             DttotList::truncate();
-            return back()->with('success', 'DATABASE DTTOT BERHASIL DIKOSONGKAN. Silakan upload data update terbaru.');
+            return back()->with('success', 'DATABASE DTTOT BERHASIL DIKOSONGKAN.');
         } catch (\Exception $e) {
             return back()->with('error', 'Gagal reset database: ' . $e->getMessage());
         }

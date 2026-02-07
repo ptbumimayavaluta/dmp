@@ -29,18 +29,16 @@ class AdminController extends Controller
         $branches = Branch::all();
         $targetBranchIds = [];
         $branchName = 'SEMUA CABANG';
-        $branchId = $request->input('branch_id'); // Default dari filter
+        $branchId = $request->input('branch_id'); 
 
-        // Logika Hak Akses (Kasir vs Admin/Owner)
+        // Logika Hak Akses
         if ($user->role == 'cashier') {
             $myBranchId = $user->branch_id ?? ($user->branches->first()->id ?? null);
             if (!$myBranchId) {
-                // Kasir tanpa cabang = Blokir
                 $branchId = -1;
                 $targetBranchIds = [];
                 $branchName = 'TIDAK ADA AKSES';
             } else {
-                // Kasir terkunci di cabangnya
                 $branchId = $myBranchId;
                 $targetBranchIds = [$myBranchId];
                 $branchName = Branch::find($myBranchId)->name ?? '-';
@@ -48,18 +46,15 @@ class AdminController extends Controller
         } else {
             // Admin/Owner
             if ($branchId) {
-                // Jika pilih spesifik
                 $targetBranchIds = [$branchId];
                 $branchName = Branch::find($branchId)->name ?? '-';
             } else {
-                // Jika pilih SEMUA (All Branches)
                 $targetBranchIds = Branch::pluck('id')->toArray();
-                $branchId = ''; // Kosongkan agar UI select option 'Semua' terpilih
+                $branchId = ''; 
             }
         }
 
-        // 2. Ringkasan Harian (Today Stats) - Simple Sum
-        // Karena ini data harian (hari ini), tidak peduli modal awal kapan, langsung sum saja.
+        // 2. Ringkasan Harian (Today Stats)
         $today = date('Y-m-d');
         $qTrxToday = Transaction::whereDate('created_at', $today)->whereIn('branch_id', $targetBranchIds);
         
@@ -70,30 +65,27 @@ class AdminController extends Controller
         ];
 
         // 3. Hitung Stok Valas Real-time (AKUMULASI PER CABANG)
-        // Logic Baru: Hitung saldo per cabang dulu (start + in - out), baru ditotal.
+        // [FIX LOGIKA RANCU] Loop setiap cabang -> Hitung saldo masing-masing -> Jumlahkan
         
-        // A. Siapkan Wadah Data
         $customOrder = ['USD', 'AUD', 'EUR', 'GBP', 'CHF', 'JPY', 'SGD', 'CAD', 'MYR', 'NZD', 'HKD', 'CNY', 'BND', 'SAR', 'AED', 'THB', 'PHP', 'SEK', 'NOK', 'DKK', 'KRW', 'TWD'];
         $allCurrencies = Currency::where('is_active', 1)->get();
         
-        $aggregatedStocks = []; // Array untuk menampung total stok gabungan
+        $aggregatedStocks = []; 
         foreach ($allCurrencies as $c) {
             $aggregatedStocks[$c->code] = ['name' => $c->name, 'qty' => 0, 'valuation' => 0];
         }
 
-        // B. Looping Setiap Cabang Target
+        // Looping Setiap Cabang Target
         foreach ($targetBranchIds as $bId) {
             // Ambil Modal Awal Terakhir Cabang Ini
             $lastCap = InitialCapital::where('branch_id', $bId)->orderBy('date', 'desc')->first();
             $capDate = $lastCap ? $lastCap->date : '2000-01-01';
             
-            // Parse Stok Awal
             $capStocks = ($lastCap && $lastCap->forex_stocks) 
                 ? (is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks)
                 : [];
 
             // Ambil Transaksi Cabang Ini (Sejak Modal Awal)
-            // Grouping biar query ringan
             $trxSums = Transaction::where('branch_id', $bId)
                         ->where('created_at', '>=', $capDate . ' 00:00:00')
                         ->select('currency', 'type', DB::raw('SUM(amount_foreign) as total_qty'), DB::raw('SUM(total_idr) as total_val'))
@@ -104,23 +96,22 @@ class AdminController extends Controller
             foreach ($allCurrencies as $curr) {
                 $code = $curr->code;
                 
-                // Start
-                $startQty = $capStocks[$code]['qty'] ?? 0;
-                $avgRate  = $capStocks[$code]['rate'] ?? 0; // Rate Modal
+                // [FIX ERROR 500] Gunakan teknik aman agar tidak crash jika data kosong
+                $stockData = $capStocks[$code] ?? []; 
+                $startQty = $stockData['qty'] ?? 0;   
+                $avgRate  = $stockData['rate'] ?? 0;  
                 
                 // Mutasi
                 $buyQty = $trxSums->where('currency', $code)->where('type', 'buy')->sum('total_qty');
                 $buyVal = $trxSums->where('currency', $code)->where('type', 'buy')->sum('total_val');
                 $sellQty = $trxSums->where('currency', $code)->where('type', 'sell')->sum('total_qty');
 
-                // End Qty Cabang Ini
                 $currQty = $startQty + $buyQty - $sellQty;
 
-                // Hitung Valuasi Cabang Ini (Metode Average)
+                // Hitung Valuasi
                 $totalQtyIn = $startQty + $buyQty;
                 $totalValIn = ($startQty * $avgRate) + $buyVal;
                 
-                // Rate Rata-rata Cabang Ini
                 $currentBranchAvgRate = ($totalQtyIn > 0) ? ($totalValIn / $totalQtyIn) : $avgRate;
                 $currentBranchValuation = $currQty * $currentBranchAvgRate;
 
@@ -130,11 +121,10 @@ class AdminController extends Controller
             }
         }
 
-        // C. Finalisasi Data Stok untuk View
+        // Finalisasi Data Stok
         $liveStocks = [];
         $totalValuation = 0;
         
-        // Sort Sesuai Custom Order
         $sortedCurrencies = $allCurrencies->sortBy(function($model) use ($customOrder) {
             $pos = array_search($model->code, $customOrder);
             return $pos === false ? 999 : $pos;
@@ -145,7 +135,6 @@ class AdminController extends Controller
             $qty = $data['qty'];
             $val = $data['valuation'];
             
-            // Rate Rata-rata Global (Derived)
             $globalAvgRate = ($qty != 0) ? ($val / $qty) : 0;
             
             $liveStocks[] = [
@@ -158,15 +147,13 @@ class AdminController extends Controller
             $totalValuation += $val;
         }
 
-        // 4. Hitung Saldo Kas Fisik (Rupiah) Real-time (AKUMULASI PER CABANG)
+        // 4. Hitung Saldo Kas Fisik (Rupiah)
         $currentCash = 0;
         foreach ($targetBranchIds as $bId) {
-            // Modal Awal Kas Cabang Ini
             $lastCap = InitialCapital::where('branch_id', $bId)->orderBy('date', 'desc')->first();
             $startCash = $lastCap ? $lastCap->amount : 0;
             $dateCash = $lastCap ? $lastCap->date : '2000-01-01';
             
-            // Mutasi Kas Cabang Ini
             $cashIn = Transaction::where('branch_id', $bId)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('type', 'sell')->sum('total_idr');
             $cashOut = Transaction::where('branch_id', $bId)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('type', 'buy')->sum('total_idr');
             $expenses = Expense::where('branch_id', $bId)->where('date', '>=', $dateCash)->sum('amount');
@@ -175,11 +162,10 @@ class AdminController extends Controller
             $bankToCash = $mutations->where('type', 'bank_to_cash')->sum('amount');
             $cashToBank = $mutations->where('type', 'cash_to_bank')->sum('amount');
             
-            // Total Kas Cabang Ini -> Tambahkan ke Global
             $currentCash += ($startCash + $cashIn - $cashOut - $expenses + $bankToCash - $cashToBank);
         }
 
-        // 5. Data Grafik 7 Hari Terakhir
+        // 5. Data Grafik
         $chartData = [];
         for ($i = 6; $i >= 0; $i--) {
             $d = Carbon::now()->subDays($i)->format('Y-m-d');
