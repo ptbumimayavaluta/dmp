@@ -375,57 +375,102 @@ class MutationController extends Controller
     }
 
     private function calculateForexMutation($transactions, $checkpointStocks, $checkpointDate, $periodStart, $periodEnd, $branchId) {
+        // Ambil semua mata uang aktif
         $currencies = Currency::where('is_active', 1)->orderBy('id', 'asc')->get();
 
         $report = [];
+
         foreach($currencies as $curr) {
             $code = $curr->code;
+            
+            // 1. AMBIL DATA STOK AWAL (JANGAN DIHAPUS)
             $stockData = $checkpointStocks[$code] ?? ['qty' => 0, 'rate' => 0];
             $qtyAwal = $stockData['qty'];
             $rateModal = $stockData['rate'];
 
+            // 2. HITUNG MUNDUR JIKA PERLU (Sama seperti logika asli Bapak)
+            // Jika tanggal laporan > tanggal checkpoint, hitung transaksi diantaranya
             if (Carbon::parse($periodStart)->format('Y-m-d') > $checkpointDate) {
                 $prevStockTrx = Transaction::where('currency', $code)
                                 ->whereDate('created_at', '>=', $checkpointDate)
                                 ->where('created_at', '<', $periodStart);
                 if($branchId && $branchId != -1) $prevStockTrx->where('branch_id', $branchId);
                 
-                $qtyPrevBuy = (clone $prevStockTrx)->where('type', 'buy')->sum('amount_foreign');
-                $qtyPrevSell = (clone $prevStockTrx)->where('type', 'sell')->sum('amount_foreign');
-                $idrPrevBuy = (clone $prevStockTrx)->where('type', 'buy')->sum('total_idr');
+                // Ambil data untuk penyesuaian stok awal
+                $prevTrxGet = $prevStockTrx->get(); // Perbaikan: Ambil collection dulu
                 
-                if ($qtyPrevBuy > 0) {
-                    $totalVal = ($qtyAwal * $rateModal) + $idrPrevBuy;
-                    $totalQty = $qtyAwal + $qtyPrevBuy;
-                    if($totalQty > 0) $rateModal = $totalVal / $totalQty;
+                // Loop untuk update rate modal periode gap (GAP PERIOD)
+                foreach($prevTrxGet as $pTrx) {
+                    if ($pTrx->type == 'buy') {
+                        $totalVal = ($qtyAwal * $rateModal) + $pTrx->total_idr;
+                        $totalQty = $qtyAwal + $pTrx->amount_foreign;
+                        if ($totalQty > 0) $rateModal = $totalVal / $totalQty;
+                        $qtyAwal += $pTrx->amount_foreign;
+                    } elseif ($pTrx->type == 'sell') {
+                        $qtyAwal -= $pTrx->amount_foreign;
+                    }
                 }
-                $qtyAwal = $qtyAwal + $qtyPrevBuy - $qtyPrevSell;
             }
 
+            // 3. MULAI HITUNGAN UTAMA (MOVING AVERAGE - PER TRANSAKSI)
             $valStartItem = $qtyAwal * $rateModal;
-            $trxCurr = $transactions->where('currency', $code);
-            
-            $beliQty = $trxCurr->where('type', 'buy')->sum('amount_foreign');
-            $beliIdr = $trxCurr->where('type', 'buy')->sum('total_idr');
-            $jualQty = $trxCurr->where('type', 'sell')->sum('amount_foreign');
-            $jualIdr = $trxCurr->where('type', 'sell')->sum('total_idr');
 
-            $qtyAkhir = $qtyAwal + $beliQty - $jualQty;
+            // Ambil transaksi hari ini & URUTKAN WAKTU
+            $trxCurr = $transactions->where('currency', $code)->sortBy('created_at');
             
-            $avgRate = $rateModal; 
-            if ($beliQty > 0) { 
-                $avgRate = (($qtyAwal * $rateModal) + $beliIdr) / ($qtyAwal + $beliQty); 
+            // Variabel Laporan
+            $beliQtyTotal = 0; $beliIdrTotal = 0;
+            $jualQtyTotal = 0; $jualIdrTotal = 0;
+            
+            // Variabel Running (Bergerak)
+            $runningQty = $qtyAwal;
+            $runningRate = $rateModal;
+
+            foreach ($trxCurr as $trx) {
+                if ($trx->type === 'buy') {
+                    // BELI: Update Rate Modal (Weighted Average)
+                    $oldValuation = $runningQty * $runningRate;
+                    $newBuyVal = $trx->total_idr; // Pakai Rate Deal
+                    
+                    $totalQty = $runningQty + $trx->amount_foreign;
+                    
+                    if ($totalQty != 0) {
+                        $runningRate = ($oldValuation + $newBuyVal) / $totalQty;
+                    } else {
+                        $runningRate = 0; // Reset jika stok 0
+                    }
+                    
+                    $runningQty += $trx->amount_foreign;
+
+                    // Akumulasi Laporan
+                    $beliQtyTotal += $trx->amount_foreign;
+                    $beliIdrTotal += $trx->total_idr;
+
+                } elseif ($trx->type === 'sell') {
+                    // JUAL: Rate Modal TETAP, Stok Berkurang
+                    $runningQty -= $trx->amount_foreign;
+
+                    // Akumulasi Laporan
+                    $jualQtyTotal += $trx->amount_foreign;
+                    $jualIdrTotal += $trx->total_idr;
+                }
             }
+
+            // 4. HASIL AKHIR
+            $qtyAkhir = $runningQty;
+            $avgRateAkhir = $runningRate;
+            $valEndItem = $qtyAkhir * $avgRateAkhir;
             
-            $valEndItem = $qtyAkhir * $avgRate;
-            $profit = $jualIdr - ($jualQty * $avgRate); 
+            // Hitung Profit Gross (Selisih Valuasi + Cash Masuk - Cash Keluar)
+            // Rumus: (Nilai Aset Akhir + Uang Hasil Jual) - (Nilai Aset Awal + Uang Buat Beli)
+            $profit = ($valEndItem + $jualIdrTotal) - ($valStartItem + $beliIdrTotal);
 
             $report[] = [
                 'currency' => $code,
                 'awal'     => ['qty' => $qtyAwal, 'rate' => $rateModal, 'total' => $valStartItem],
-                'beli'     => ['qty' => $beliQty, 'total' => $beliIdr],
-                'jual'     => ['qty' => $jualQty, 'total' => $jualIdr],
-                'akhir'    => ['qty' => $qtyAkhir, 'avgRate' => $avgRate, 'valuation' => $valEndItem],
+                'beli'     => ['qty' => $beliQtyTotal, 'total' => $beliIdrTotal],
+                'jual'     => ['qty' => $jualQtyTotal, 'total' => $jualIdrTotal],
+                'akhir'    => ['qty' => $qtyAkhir, 'avgRate' => $avgRateAkhir, 'valuation' => $valEndItem],
                 'profit_gross' => $profit
             ];
         }
