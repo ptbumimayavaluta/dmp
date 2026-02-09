@@ -478,97 +478,116 @@ class MutationController extends Controller
     }
 
     private function getAccumulatedStart($targetDate, $branchId) {
+        // Tentukan lingkup cabang (Satu atau Semua)
         if ($branchId && $branchId != -1) {
             $branchIds = [$branchId];
         } else {
             $branchIds = Branch::pluck('id')->toArray();
         }
 
-        $allCapitals = InitialCapital::whereIn('branch_id', $branchIds)
-                        ->whereDate('date', '<=', $targetDate)
-                        ->orderBy('date', 'desc')
-                        ->get()
-                        ->groupBy('branch_id');
-
-        $minDate = $targetDate; 
-        foreach ($allCapitals as $caps) {
-            $firstCap = $caps->first();
-            if ($firstCap && $firstCap->date < $minDate) {
-                $minDate = $firstCap->date;
-            }
-        }
-
-        if ($allCapitals->isEmpty()) return ['cash' => 0, 'stocks' => []];
-
-        $allTrx = Transaction::whereIn('branch_id', $branchIds)
-                    ->whereDate('created_at', '>=', $minDate)
-                    ->whereDate('created_at', '<', $targetDate)
-                    ->get();
-
-        $allExpenses = Expense::whereIn('branch_id', $branchIds)
-                    ->whereDate('date', '>=', $minDate)
-                    ->whereDate('date', '<', $targetDate)
-                    ->get();
-
-        $allMutations = InternalMutation::whereIn('branch_id', $branchIds)
-                    ->whereDate('transaction_date', '>=', $minDate)
-                    ->whereDate('transaction_date', '<', $targetDate)
-                    ->get();
-
+        $allCurrencies = Currency::where('is_active', 1)->get();
+        
         $totalCash = 0;
         $totalStocks = []; 
 
-        foreach ($branchIds as $id) {
-            $cap = isset($allCapitals[$id]) ? $allCapitals[$id]->first() : null;
-            if (!$cap) continue; 
+        // LOOPING SETIAP CABANG (Penting agar perhitungan modal & mutasi tidak tercampur antar cabang)
+        foreach ($branchIds as $bId) {
+            // 1. Ambil Modal Awal Terakhir di Cabang Ini
+            $lastCap = InitialCapital::where('branch_id', $bId)
+                        ->whereDate('date', '<=', $targetDate)
+                        ->orderBy('date', 'desc')
+                        ->first();
+            
+            $startCash = $lastCap ? $lastCap->amount : 0;
+            $dateCash  = $lastCap ? $lastCap->date : '2000-01-01'; // Titik Checkpoint
+            
+            // Parse Stok Valas Modal Awal
+            $capStocks = ($lastCap && $lastCap->forex_stocks) 
+                ? (is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks)
+                : [];
 
-            $bCash = $cap->amount;
-            $bStocks = $cap->forex_stocks ?? [];
-            $capDate = $cap->date;
+            // 2. HITUNG MUTASI KAS (Sejak Modal Awal s/d Kemarin)
+            
+            // Masuk: Jual Valas (Sell) -> Uang Masuk Laci
+            $cashIn = Transaction::where('branch_id', $bId)
+                        ->where('created_at', '>=', $dateCash . ' 00:00:00')
+                        ->where('created_at', '<', $targetDate . ' 00:00:00') // Stop sebelum hari ini dimulai
+                        ->where('payment_method', 'CASH')
+                        ->where('type', 'sell')->sum('total_idr');
 
-            $myTrx = $allTrx->where('branch_id', $id)->filter(function($item) use ($capDate) {
-                return $item->created_at >= $capDate;
-            });
+            // Keluar: Beli Valas (Buy) -> Uang Keluar Laci
+            $cashOut = Transaction::where('branch_id', $bId)
+                        ->where('created_at', '>=', $dateCash . ' 00:00:00')
+                        ->where('created_at', '<', $targetDate . ' 00:00:00')
+                        ->where('payment_method', 'CASH')
+                        ->where('type', 'buy')->sum('total_idr');
+            
+            // [FIX PENTING]: Biaya Operasional (Expense) -> Uang Keluar Laci
+            // Sebelumnya ini mungkin terlewat atau salah filter tanggal
+            $expenses = Expense::where('branch_id', $bId)
+                        ->where('date', '>=', $dateCash)
+                        ->where('date', '<', $targetDate)
+                        ->sum('amount');
 
-            // Hitung saldo sesuai arus kas normal (sebelum ditukar tampilannya)
-            $bCash += ($myTrx->where('payment_method', 'CASH')->where('type', 'sell')->sum('total_idr'));
-            $bCash -= ($myTrx->where('payment_method', 'CASH')->where('type', 'buy')->sum('total_idr'));
+            // Mutasi Internal: Tarik/Setor Bank
+            $mutations = InternalMutation::where('branch_id', $bId)
+                        ->where('transaction_date', '>=', $dateCash)
+                        ->where('transaction_date', '<', $targetDate)
+                        ->get();
+            
+            $bankToCash = $mutations->where('type', 'bank_to_cash')->sum('amount'); // Masuk
+            $cashToBank = $mutations->where('type', 'cash_to_bank')->sum('amount'); // Keluar
+            
+            // RUMUS SALDO AKHIR KEMARIN (Menjadi Saldo Awal Hari Ini)
+            // Start + Masuk - Keluar - BIAYA + TarikBank - SetorBank
+            $branchEndCash = $startCash + $cashIn - $cashOut - $expenses + $bankToCash - $cashToBank;
+            
+            // Tambahkan ke Total Gabungan (Jika pilih semua cabang)
+            $totalCash += $branchEndCash;
 
-            $myExp = $allExpenses->where('branch_id', $id)->filter(function($item) use ($capDate) {
-                return $item->date >= $capDate;
-            });
-            $bCash -= $myExp->sum('amount');
+            // 3. HITUNG MUTASI STOK VALAS (Logic Average Rate)
+            foreach ($allCurrencies as $curr) {
+                $code = $curr->code;
+                
+                // Ambil Stok Modal
+                $sData = $capStocks[$code] ?? ['qty' => 0, 'rate' => 0];
+                $qty = $sData['qty'];
+                $avgRate = $sData['rate'];
 
-            $myMut = $allMutations->where('branch_id', $id)->filter(function($item) use ($capDate) {
-                return $item->transaction_date >= $capDate;
-            });
-            $bCash += $myMut->where('type', 'bank_to_cash')->sum('amount');
-            $bCash -= $myMut->where('type', 'cash_to_bank')->sum('amount');
+                // Ambil Transaksi Gap (Antara Modal s/d Kemarin)
+                $trxGap = Transaction::where('branch_id', $bId)
+                            ->where('currency', $code)
+                            ->where('created_at', '>=', $dateCash . ' 00:00:00')
+                            ->where('created_at', '<', $targetDate . ' 00:00:00')
+                            ->orderBy('created_at')
+                            ->get(); 
 
-            foreach ($bStocks as $code => $stk) {
-                $fxTrx = $myTrx->where('currency', $code);
-                $buyQty = $fxTrx->where('type', 'buy')->sum('amount_foreign');
-                $buyIdr = $fxTrx->where('type', 'buy')->sum('total_idr');
-                $sellQty = $fxTrx->where('type', 'sell')->sum('amount_foreign');
+                foreach ($trxGap as $t) {
+                    if ($t->type == 'buy') {
+                        // Beli: Update Rate Rata-rata
+                        $valBefore = $qty * $avgRate;
+                        $valNew = $t->total_idr;
+                        $qty += $t->amount_foreign;
+                        
+                        if ($qty > 0) $avgRate = ($valBefore + $valNew) / $qty;
+                        else $avgRate = 0;
 
-                $awalVal = $stk['qty'] * $stk['rate'];
-                $totalQtyIn = $stk['qty'] + $buyQty;
-                $totalValIn = $awalVal + $buyIdr;
-                $avgRate = ($totalQtyIn != 0) ? ($totalValIn / $totalQtyIn) : 0;
-                $endQty = $stk['qty'] + $buyQty - $sellQty;
+                    } else {
+                        // Jual: Qty berkurang, Rate tetap
+                        $qty -= $t->amount_foreign;
+                    }
+                }
 
-                $bStocks[$code]['qty'] = $endQty;
-                $bStocks[$code]['rate'] = $avgRate;
-            }
-
-            $totalCash += $bCash;
-            foreach ($bStocks as $code => $stk) {
+                // Gabungkan ke Total Global
                 if (!isset($totalStocks[$code])) $totalStocks[$code] = ['qty'=>0, 'val'=>0];
-                $totalStocks[$code]['qty'] += $stk['qty'];
-                $totalStocks[$code]['val'] += ($stk['qty'] * $stk['rate']);
+                
+                $totalStocks[$code]['qty'] += $qty;
+                // Kita simpan Valuasi Total (Qty * Rate) agar bisa dirata-rata ulang nanti
+                $totalStocks[$code]['val'] += ($qty * $avgRate);
             }
         }
 
+        // Finalisasi Stok Gabungan (Hitung Rate Rata-rata Global)
         $finalStocks = [];
         foreach ($totalStocks as $code => $dt) {
             $finalStocks[$code] = [
