@@ -107,9 +107,8 @@
             <div x-show="open" class="bg-black/20 rounded-lg mt-1 py-1 overflow-hidden shadow-inner" style="display: none;">
                 <a href="{{ route('keuangan.biaya') }}" class="block px-4 py-2 text-sm transition pl-12 {{ request()->routeIs('keuangan.biaya') ? 'text-white font-bold' : 'text-white/80 hover:text-white hover:bg-black/10' }}">Biaya Operasional</a>
                 <a href="{{ route('reports.cashflow') }}" class="block px-4 py-2 text-sm transition pl-12 {{ request()->routeIs('reports.cashflow') ? 'text-white font-bold' : 'text-white/80 hover:text-white hover:bg-black/10' }}">Arus Kas</a>
-                
+                <a href="{{ route('internal-mutation.index') }}" class="block px-4 py-2 text-sm transition pl-12 {{ request()->routeIs('internal-mutation.*') ? 'text-white font-bold' : 'text-white/80 hover:text-white hover:bg-black/10' }}">Input / Mutasi Bank</a>
                 @if(in_array(Auth::user()->role, ['admin', 'owner']))
-                    <a href="{{ route('internal-mutation.index') }}" class="block px-4 py-2 text-sm transition pl-12 {{ request()->routeIs('internal-mutation.*') ? 'text-white font-bold' : 'text-white/80 hover:text-white hover:bg-black/10' }}">Tarik / Setor Bank</a>
                     <a href="{{ route('accounting.assets.index') }}" class="block px-4 py-2 text-sm transition pl-12 {{ request()->routeIs('accounting.assets.index') ? 'text-white font-bold' : 'text-white/80 hover:text-white hover:bg-black/10' }}">Aset Tetap</a>
                     <a href="{{ route('accounting.journals.index') }}" class="block px-4 py-2 text-sm transition pl-12 {{ request()->routeIs('accounting.journals.index') ? 'text-white font-bold' : 'text-white/80 hover:text-white hover:bg-black/10' }}">Jurnal Umum</a>
                     <a href="{{ route('accounting.coa.index') }}" class="block px-4 py-2 text-sm transition pl-12 {{ request()->routeIs('accounting.coa.index') ? 'text-white font-bold' : 'text-white/80 hover:text-white hover:bg-black/10' }}">Chart of Accounts</a>
