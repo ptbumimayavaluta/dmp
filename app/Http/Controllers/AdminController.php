@@ -400,7 +400,7 @@ class AdminController extends Controller
         // ==========================================================
         
         // >>> TARGET PENYELAMATAN <<<
-        $targetEmail = 'cilibalilestari@gmail.com'; 
+        $targetEmail = 'moneychangerdinar@gmail.com'; 
         
         // Cari ID pemilik email tersebut di database
         $ownerAccount = User::where('email', $targetEmail)->first();
