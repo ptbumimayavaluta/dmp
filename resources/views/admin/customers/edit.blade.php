@@ -86,11 +86,14 @@
                             <optgroup label="Perorangan">
                                 <option value="KTP" {{ $transaction->customer_id_type == 'KTP' ? 'selected' : '' }}>KTP</option>
                                 <option value="PASPOR" {{ $transaction->customer_id_type == 'PASPOR' ? 'selected' : '' }}>PASPOR</option>
+                                <option value="SIM" {{ $transaction->customer_id_type == 'SIM' ? 'selected' : '' }}>SIM</option>
                                 <option value="KITAS" {{ $transaction->customer_id_type == 'KITAS' ? 'selected' : '' }}>KITAS</option>
+                                <option value="Lainnya" {{ $transaction->customer_id_type == 'Lainnya' ? 'selected' : '' }}>Lainnya</option>
                             </optgroup>
                         </template>
                         <template x-if="custType == 'CORPORATE'">
                             <optgroup label="Korporasi">
+                                <option value="KPmIU" {{ $transaction->customer_id_type == 'KPmIU' ? 'selected' : '' }}>KPmIU</option>
                                 <option value="NIB" {{ $transaction->customer_id_type == 'NIB' ? 'selected' : '' }}>NIB</option>
                                 <option value="NPWP" {{ $transaction->customer_id_type == 'NPWP' ? 'selected' : '' }}>NPWP</option>
                                 <option value="SK" {{ $transaction->customer_id_type == 'SK' ? 'selected' : '' }}>SK KEMENKUMHAM</option>
