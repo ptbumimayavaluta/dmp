@@ -378,25 +378,74 @@ class AdminController extends Controller
 
     public function userDestroy($id)
     {
+        // 1. Cari User yang mau dihapus
         $user = User::findOrFail($id);
         $currentUser = Auth::user();
 
+        // 2. VALIDASI KEAMANAN
         if ($currentUser->id == $id) {
-            return back()->with('success', 'Anda tidak bisa menghapus akun Anda sendiri saat sedang login.');
+            return back()->with('error', 'Anda tidak bisa menghapus akun Anda sendiri saat sedang login.');
         }
 
         if ($id == 1 || $user->role === 'owner') {
-            return back()->with('success', 'PELANGGARAN: Akun SUPER ADMIN (Owner) tidak bisa dihapus oleh siapapun!');
+            return back()->with('error', 'PELANGGARAN: Akun SUPER ADMIN (Owner) tidak bisa dihapus oleh siapapun!');
         }
         
         if ($currentUser->role === 'admin' && $user->role === 'admin') {
-             return back()->with('success', 'Akses Ditolak: Admin tidak boleh menghapus sesama Admin.');
+             return back()->with('error', 'Akses Ditolak: Admin tidak boleh menghapus sesama Admin.');
         }
 
-        $user->delete();
+        // ==========================================================
+        // [SOP PENYELAMATAN DATA: KE AKUN OWNER UTAMA]
+        // ==========================================================
         
-        return redirect()->route('admin.users.index')
-                         ->with('success', 'Akun Pengguna Telah Dihapus.');
+        // >>> TARGET PENYELAMATAN <<<
+        $targetEmail = 'cilibalilestari@gmail.com'; 
+        
+        // Cari ID pemilik email tersebut di database
+        $ownerAccount = User::where('email', $targetEmail)->first();
+
+        // LOGIKA FALLBACK (Jaga-jaga jika email salah ketik/tidak ditemukan)
+        // Jika email ketemu, pakai ID-nya. Jika tidak, pakai ID 1 (Default Owner).
+        if ($ownerAccount) {
+            $newOwnerId = $ownerAccount->id;
+            $newOwnerName = $ownerAccount->name . " (Owner)";
+        } else {
+            $newOwnerId = 1; 
+            $newOwnerName = 'OWNER (Default ID 1)';
+        }
+
+        DB::beginTransaction();
+        try {
+            // A. SELAMATKAN TRANSAKSI
+            // Pindahkan kepemilikan ke cilibalilestari@gmail.com
+            // TAPI LOKASI CABANG (branch_id) JANGAN DIUBAH (biar laporan per cabang tetap rapi)
+            Transaction::where('user_id', $user->id)
+                ->update([
+                    'user_id' => $newOwnerId,
+                    // Tambahkan tanda di belakang nama nasabah agar terlacak ini data lungsuran
+                    // Contoh: "BUDI SANTOSO (Ex: KASIRLAMA)"
+                    'customer_name' => DB::raw("CONCAT(customer_name, ' (Ex: " . $user->name . ")')")
+                ]);
+
+            // B. SELAMATKAN DATA SHIFT
+            // Agar laporan buka/tutup kas harian tidak hilang
+            \App\Models\Shift::where('user_id', $user->id)
+                ->update(['user_id' => $newOwnerId]);
+
+            // C. BERSIHKAN RELASI CABANG & HAPUS USER
+            $user->branches()->detach();
+            $user->delete();
+
+            DB::commit();
+
+            return redirect()->route('admin.users.index')
+                             ->with('success', 'Pegawai BERHASIL DIHAPUS. Seluruh data transaksi & shift telah diamankan ke akun: ' . $newOwnerName);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal menghapus user: ' . $e->getMessage());
+        }
     }
 
     // ==========================================
