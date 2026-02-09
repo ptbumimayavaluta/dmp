@@ -372,6 +372,7 @@
                                     </template>
                                     <template x-if="custType == 'CORPORATE'">
                                         <optgroup label="Korporasi">
+                                            <option value="KPmIU">KPmIU</option>
                                             <option value="NIB">NIB</option>
                                             <option value="NPWP">NPWP</option>
                                             <option value="SK">SK MENKUMHAM</option>
