@@ -3,226 +3,226 @@
 @section('content')
 <div class="flex flex-col h-full bg-gray-50 pb-20">
     
-    {{-- (STYLE TETAP SAMA SEPERTI SEBELUMNYA...) --}}
+    {{-- STYLE KHUSUS PRINT & TAMPILAN --}}
     <style>
-        /* --- GAYA KHUSUS CETAK & EXCEL --- */
         @media print {
-            @page {
-                size: A4 portrait;
-                margin: 10mm;
-            }
+            @page { size: A4 portrait; margin: 10mm; }
             body { 
-                background: white !important;
-                font-family: sans-serif;
-                -webkit-print-color-adjust: exact !important;
-                print-color-adjust: exact !important;
+                -webkit-print-color-adjust: exact !important; 
+                print-color-adjust: exact !important; 
+                background: white !important; 
+                font-family: sans-serif; 
             }
-            .no-print, aside, nav, header, footer, form, .btn-action, .screen-only { 
-                display: none !important; 
+            /* Sembunyikan elemen UI saat print */
+            aside, nav, .no-print, form, .btn-action, .form-card { display: none !important; }
+            
+            .flex-col, .overflow-hidden, .card-box { 
+                display: block !important; 
+                overflow: visible !important; 
+                height: auto !important; 
+                border: none !important; 
+                box-shadow: none !important; 
+                margin: 0 !important; 
             }
-            .main-container, .card-box { box-shadow: none !important; border: none !important; margin: 0 !important; padding: 0 !important; }
             .print-header { 
                 display: block !important; 
                 text-align: center; 
-                margin-bottom: 15px;
-                border-bottom: 2px solid black;
-                padding-bottom: 10px;
+                margin-bottom: 20px; 
+                border-bottom: 2px solid #000; 
+                padding-bottom: 10px; 
             }
+            
             table { width: 100% !important; border-collapse: collapse !important; font-size: 11px !important; margin-bottom: 20px !important; }
-            th, td { border: 1px solid #000 !important; padding: 4px !important; background: white !important; }
-            .text-primary { color: #000 !important; }
-            .bg-primary { background-color: #eee !important; color: #000 !important; }
-            .text-green-600, .text-red-600 { color: #000 !important; }
+            th, td { border: 1px solid #000 !important; padding: 6px !important; }
+            
+            * { color: #000 !important; text-shadow: none !important; }
+            .bg-primary, .bg-blue-50, .bg-green-50, .bg-red-50, .bg-yellow-50, .bg-gray-50 {
+                background-color: transparent !important;
+            }
+            tr.final-row { border-top: 2px solid #000 !important; font-weight: bold !important; }
         }
         .print-header { display: none; }
     </style>
 
-    {{-- 1. HEADER & FILTER (WEB ONLY) --}}
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-8 no-print">
-        <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+    {{-- BAGIAN FILTER (TAMPIL DI LAYAR SAJA) --}}
+    <div class="no-print px-6 pt-6 mb-6">
+        <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
             
             {{-- JUDUL --}}
             <div>
-                <h2 class="font-bold text-xl text-gray-800 leading-tight flex items-center gap-2">
+                <h1 class="text-2xl font-bold text-gray-800 flex items-center gap-2">
                     <svg class="w-8 h-8 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
-                    Laporan Arus Kas
-                </h2>
-                <p class="text-xs text-gray-500 mt-1 uppercase font-bold tracking-wide">
-                    Rekapitulasi Cash Flow: <span class="text-primary">{{ $branchName }}</span>
-                </p>
+                    Arus Kas Harian (Fisik)
+                </h1>
+                <p class="text-gray-500 text-sm mt-1">Detail keluar masuk uang tunai per hari.</p>
             </div>
 
             {{-- FORM FILTER --}}
-            <form action="{{ route('reports.cashflow') }}" method="GET" class="flex flex-wrap items-center gap-3 justify-end">
-                
-                {{-- LOGIKA TAMPILAN FILTER CABANG --}}
-                @if(Auth::user()->role == 'admin' || Auth::user()->role == 'owner')
-                    {{-- ADMIN/OWNER: BISA PILIH CABANG --}}
-                    <select name="branch_id" class="border-gray-300 rounded-lg text-xs font-bold text-gray-700 h-10 focus:ring-primary focus:border-primary bg-white cursor-pointer" onchange="this.form.submit()">
-                        <option value="">-- SEMUA CABANG --</option>
-                        @foreach(\App\Models\Branch::all() as $b)
-                            <option value="{{ $b->id }}" {{ (isset($branchId) && $branchId == $b->id) ? 'selected' : '' }}>
-                                {{ $b->name }}
-                            </option>
-                        @endforeach
-                    </select>
-                @else
-                    {{-- KASIR: HANYA INFO CABANG (READ ONLY) --}}
-                    <div class="bg-blue-50 border border-blue-200 text-blue-800 px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-2">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
-                        {{ $branchName }}
+            <div class="bg-white p-2 rounded-xl shadow-sm border border-gray-200">
+                <form action="{{ route('reports.cashflow') }}" method="GET" class="flex items-center gap-2">
+                    
+                    {{-- 1. PILIH TANGGAL --}}
+                    <div>
+                        <input type="date" name="date" value="{{ $filterDate }}" class="border-gray-300 rounded-lg text-sm font-bold text-gray-700 h-10 focus:ring-primary focus:border-primary shadow-sm" onchange="this.form.submit()">
                     </div>
-                @endif
 
-                <div class="flex items-center gap-2 bg-gray-50 p-1.5 rounded-lg border border-gray-200">
-                    <input type="date" name="start_date" value="{{ $startDate }}" class="border-none bg-transparent text-xs font-bold text-gray-700 focus:ring-0 h-7 cursor-pointer">
-                    <span class="text-gray-400 font-bold">-</span>
-                    <input type="date" name="end_date" value="{{ $endDate }}" class="border-none bg-transparent text-xs font-bold text-gray-700 focus:ring-0 h-7 cursor-pointer">
-                    <button type="submit" class="bg-primary text-white px-3 py-1.5 rounded-md text-xs font-bold hover:opacity-90 transition ml-1 shadow-sm">CARI</button>
-                </div>
+                    {{-- 2. PILIH CABANG --}}
+                    @if(!$isRestricted)
+                        {{-- ADMIN/OWNER: Dropdown --}}
+                        <div>
+                            <select name="branch_id" class="border-gray-300 rounded-lg text-sm font-bold text-gray-700 h-10 focus:ring-primary focus:border-primary bg-white cursor-pointer w-48" onchange="this.form.submit()">
+                                <option value="">-- SEMUA CABANG --</option>
+                                @foreach($branches as $b)
+                                    <option value="{{ $b->id }}" {{ (isset($branchId) && $branchId == $b->id) ? 'selected' : '' }}>
+                                        {{ $b->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @else
+                        {{-- KASIR: Label Mati --}}
+                        <div class="bg-gray-100 border border-gray-300 rounded-lg px-4 h-10 flex items-center text-sm font-bold text-gray-600">
+                            {{ $branchName }}
+                        </div>
+                    @endif
 
-                {{-- TOMBOL EXPORT --}}
-                <div class="flex gap-2 ml-2">
-                    <button type="button" onclick="exportToExcel()" class="bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded-lg shadow transition flex items-center gap-1 h-10">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                        <span class="text-xs font-bold">XLS</span>
-                    </button>
-                    <button type="button" onclick="window.print()" class="bg-gray-800 hover:bg-black text-white px-3 py-2 rounded-lg shadow transition flex items-center gap-1 h-10">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                        <span class="text-xs font-bold">PDF</span>
-                    </button>
-                </div>
-            </form>
+                    {{-- 3. TOMBOL --}}
+                    <div class="flex gap-2 ml-2">
+                        <button type="button" onclick="exportToExcel()" class="bg-green-600 hover:bg-green-700 text-white px-4 h-10 rounded-lg shadow flex items-center gap-2 transition" title="Download Excel">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            <span class="text-xs font-bold hidden md:inline">XLS</span>
+                        </button>
+                        <button type="button" onclick="window.print()" class="bg-primary hover:opacity-90 text-white px-4 h-10 rounded-lg shadow flex items-center gap-2 transition" title="Cetak PDF">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                            <span class="text-xs font-bold hidden md:inline">PDF</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
     </div>
 
-    {{-- 2. AREA LAPORAN (PRINTABLE) --}}
-    <div id="printableArea" class="bg-white p-8 shadow-sm rounded-xl border border-gray-200 mx-4 md:mx-0">
-        
-        {{-- Header Cetak (UPDATED) --}}
-        <div class="print-header">
-            <h1 style="font-size: 18px; font-weight: bold; margin: 0; text-transform: uppercase;">PT. DINAR MITRA PRATAMA</h1>
-            <p style="margin: 0; font-size: 12px;">Authorized Money Changer</p>
-            <hr style="border: 0; border-top: 2px solid black; margin: 10px 0;">
-            <h2 style="font-size: 16px; font-weight: bold; margin: 0;">LAPORAN ARUS KAS HARIAN (FISIK RUPIAH)</h2>
-            <p style="margin: 5px 0; font-size: 12px;">
-                Periode: {{ \Carbon\Carbon::parse($startDate)->format('d/m/Y') }} s/d {{ \Carbon\Carbon::parse($endDate)->format('d/m/Y') }}
-                <br>
-                Cabang: <strong>{{ $branchName }}</strong>
-            </p>
-        </div>
-
-        {{-- SISANYA SAMA PERSIS SEPERTI SEBELUMNYA... --}}
-        {{-- TABEL 1: RINGKASAN SALDO --}}
-        <div class="mb-8">
-            <div class="px-1 py-2 border-b border-gray-100 mb-2 no-print flex items-center gap-2">
-                 <span class="w-1.5 h-5 bg-primary rounded-full"></span>
-                 <h3 class="font-bold text-gray-800 text-sm uppercase tracking-wide">A. Ringkasan Pergerakan Kas</h3>
-            </div>
+    {{-- AREA PRINTABLE --}}
+    <div class="px-6 pb-6 flex-1">
+        <div id="printableArea" class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden card-box">
             
-            {{-- (Kode Tabel sama, gunakan yang sebelumnya) --}}
-            <div class="overflow-x-auto rounded-lg border border-gray-200">
-                <table class="w-full text-sm text-left border-collapse">
-                    <thead>
-                        <tr class="bg-white text-primary text-xs uppercase font-bold text-center border-b-2 border-primary tracking-wider">
-                            <th class="p-4" style="width: 25%;">SALDO AWAL</th>
-                            <th class="p-4" style="width: 25%;">TOTAL MASUK (+)</th>
-                            <th class="p-4" style="width: 25%;">TOTAL KELUAR (-)</th>
-                            <th class="p-4" style="width: 25%;">SALDO AKHIR</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr class="text-center font-mono font-bold text-sm bg-white">
-                            <td class="p-4 border-r border-gray-100 text-gray-900">Rp {{ number_format($saldoAwal) }}</td>
-                            <td class="p-4 border-r border-gray-100 text-green-700">Rp {{ number_format($totalMasuk) }}</td>
-                            <td class="p-4 border-r border-gray-100 text-red-700">Rp {{ number_format($totalKeluar) }}</td>
-                            <td class="p-4 text-primary bg-blue-50/20">Rp {{ number_format($currentBalance) }}</td>
-                        </tr>
-                    </tbody>
-                </table>
+            {{-- HEADER CETAK (PDF ONLY) --}}
+            <div class="print-header pt-4">
+                {{-- [DINAMIS] TAMPILKAN NAMA CABANG SEBAGAI KOP SURAT --}}
+                <h1 class="text-2xl font-bold uppercase">
+                    @if(isset($branchName) && $branchName != 'SEMUA CABANG')
+                        {{ $branchName }}
+                    @else
+                        PT. DINAR MITRA PRATAMA
+                    @endif
+                </h1>
+                
+                <p class="text-sm">Authorized Money Changer</p>
+                <hr class="my-2 border-black">
+                <h2 class="text-xl font-bold mt-2">ARUS KAS HARIAN</h2>
+                
+                {{-- Jika menampilkan semua cabang, beri keterangan --}}
+                @if(!isset($branchName) || $branchName == 'SEMUA CABANG')
+                    <p class="text-sm font-bold uppercase">REKAP GABUNGAN (SEMUA CABANG)</p>
+                @endif
+                
+                <p class="text-xs">Tanggal: {{ \Carbon\Carbon::parse($filterDate)->isoFormat('dddd, D MMMM Y') }}</p>
             </div>
-        </div>
 
-        {{-- TABEL 2: RINCIAN MUTASI --}}
-        <div class="mb-6">
-            <div class="px-1 py-2 border-b border-gray-100 mb-2 no-print flex items-center gap-2">
-                 <span class="w-1.5 h-5 bg-blue-400 rounded-full"></span>
-                 <h3 class="font-bold text-gray-800 text-sm uppercase tracking-wide">B. Rincian Transaksi</h3>
+            {{-- HEADER TABEL (LAYAR ONLY) --}}
+            <div class="px-6 py-4 border-b border-gray-100 bg-white no-print flex justify-between items-center">
+                <div>
+                    <h3 class="font-bold text-gray-800 text-sm uppercase tracking-wide flex items-center gap-2">
+                        <span class="w-2 h-6 bg-primary rounded-sm"></span>
+                        Riwayat Transaksi: {{ \Carbon\Carbon::parse($filterDate)->format('d/m/Y') }}
+                    </h3>
+                </div>
+                <div class="text-right">
+                    <span class="text-xs text-gray-500 block">Akun Kas:</span>
+                    <span class="font-bold text-primary">1-1002 (IDR Fisik)</span>
+                </div>
             </div>
-            
-            <div class="overflow-x-auto rounded-lg border border-gray-200">
-                <table class="w-full text-sm text-left border-collapse">
-                    <thead>
-                        <tr class="bg-white text-primary text-xs uppercase font-bold text-center border-b-2 border-primary tracking-wider">
-                            <th class="p-3" style="width: 15%;">WAKTU</th>
-                            <th class="p-3" style="width: 15%;">NO. REF</th>
-                            <th class="p-3 text-left">KETERANGAN TRANSAKSI</th>
-                            <th class="p-3" style="width: 15%;">MASUK (DEBIT)</th>
-                            <th class="p-3" style="width: 15%;">KELUAR (KREDIT)</th>
-                            <th class="p-3 bg-blue-50/50" style="width: 15%;">SALDO</th>
+
+            {{-- TABEL DATA --}}
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left border-collapse" id="cashTable">
+                    <thead class="bg-gray-50 text-gray-600 border-b border-gray-200 uppercase text-xs font-bold tracking-wider">
+                        <tr>
+                            <th class="px-6 py-3 text-center w-24">Jam</th>
+                            <th class="px-6 py-3 text-center w-24">No. Ref</th>
+                            <th class="px-6 py-3">Keterangan</th>
+                            <th class="px-6 py-3 text-right text-green-700">Masuk (Debit)</th>
+                            <th class="px-6 py-3 text-right text-red-700">Keluar (Kredit)</th>
+                            <th class="px-6 py-3 text-right text-primary bg-blue-50">Saldo</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
-                        {{-- Baris Saldo Awal --}}
-                        <tr class="bg-gray-50 text-xs italic font-medium text-gray-500">
-                            <td colspan="2" class="p-3 text-center border-r border-gray-100">-</td>
-                            <td class="p-3 font-bold border-r border-gray-100 uppercase">SALDO AWAL (SISA SEBELUMNYA)</td>
-                            <td class="p-3 text-center border-r border-gray-100">-</td>
-                            <td class="p-3 text-center border-r border-gray-100">-</td>
-                            <td class="p-3 text-right font-bold font-mono text-gray-900 bg-gray-100">Rp {{ number_format($saldoAwal) }}</td>
+                        {{-- BARIS 1: SALDO AWAL --}}
+                        <tr class="bg-yellow-50 font-bold text-gray-700">
+                            <td class="px-6 py-3 text-center font-mono text-xs">-</td>
+                            <td class="px-6 py-3 text-center">-</td>
+                            <td class="px-6 py-3 uppercase">SALDO AWAL (SISA KEMARIN)</td>
+                            <td class="px-6 py-3 text-center">-</td>
+                            <td class="px-6 py-3 text-center">-</td>
+                            <td class="px-6 py-3 text-right font-mono bg-yellow-100/50">Rp {{ number_format($saldoAwal) }}</td>
                         </tr>
 
-                        @php $runningBalance = $saldoAwal; @endphp
-                        
-                        @foreach($data as $row)
-                        @php $runningBalance = $row['balance']; @endphp
-                        <tr class="text-xs hover:bg-blue-50 transition duration-150">
-                            <td class="p-3 text-center text-gray-900 border-r border-gray-100">{{ \Carbon\Carbon::parse($row['date'])->format('d/m/Y H:i') }}</td>
-                            <td class="p-3 text-center font-mono text-gray-500 border-r border-gray-100">{{ $row['ref'] }}</td>
-                            <td class="p-3 text-gray-900 font-medium border-r border-gray-100">
-                                {{ $row['desc'] }}
-                                @if(str_contains($row['ref'], 'EXP')) <span class="text-[9px] font-bold text-red-600 bg-red-50 border border-red-200 px-1 rounded ml-1">BIAYA</span> @endif
-                                @if(str_contains($row['ref'], 'CAP')) <span class="text-[9px] font-bold text-green-600 bg-green-50 border border-green-200 px-1 rounded ml-1">MODAL</span> @endif
-                                @if(str_contains($row['ref'], 'EOS')) <span class="text-[9px] font-bold text-orange-600 bg-orange-50 border border-orange-200 px-1 rounded ml-1">SETOR</span> @endif
+                        {{-- LOOP DATA TRANSAKSI --}}
+                        @forelse($data as $row)
+                        <tr class="hover:bg-gray-50 transition duration-150 text-xs">
+                            <td class="px-6 py-3 text-center font-mono text-gray-500">
+                                {{ $row['time'] }}
                             </td>
-                            <td class="p-3 text-right font-mono font-bold text-gray-900 border-r border-gray-100">
+                            <td class="px-6 py-3 text-center font-mono text-gray-500">
+                                {{ $row['ref'] }}
+                            </td>
+                            <td class="px-6 py-3">
+                                <span class="font-bold text-gray-700">{{ $row['desc'] }}</span>
+                                {{-- Label Kategori (Hanya Tampil di Layar) --}}
+                                @if(str_contains($row['ref'], 'EXP')) 
+                                    <span class="no-print ml-1 text-[9px] px-1 rounded bg-red-100 text-red-600 border border-red-200">BIAYA</span>
+                                @endif
+                                @if(str_contains($row['ref'], 'MUT')) 
+                                    <span class="no-print ml-1 text-[9px] px-1 rounded bg-blue-100 text-blue-600 border border-blue-200">MUTASI</span>
+                                @endif
+                            </td>
+                            <td class="px-6 py-3 text-right font-mono text-green-600 font-bold">
                                 {{ $row['in'] > 0 ? number_format($row['in']) : '-' }}
                             </td>
-                            <td class="p-3 text-right font-mono font-bold text-gray-900 border-r border-gray-100">
+                            <td class="px-6 py-3 text-right font-mono text-red-600 font-bold">
                                 {{ $row['out'] > 0 ? number_format($row['out']) : '-' }}
                             </td>
-                            <td class="p-3 text-right font-mono font-bold text-primary bg-blue-50/20">
+                            <td class="px-6 py-3 text-right font-mono font-bold text-primary bg-blue-50/20">
                                 Rp {{ number_format($row['balance']) }}
                             </td>
                         </tr>
-                        @endforeach
-
-                        @if(count($data) == 0)
+                        @empty
                         <tr>
-                            <td colspan="6" class="text-center p-8 text-gray-400 italic bg-gray-50">Tidak ada transaksi pada periode ini.</td>
+                            <td colspan="6" class="px-6 py-8 text-center text-gray-400 italic">
+                                Tidak ada pergerakan kas pada tanggal ini.
+                            </td>
                         </tr>
-                        @endif
+                        @endforelse
+
+                        {{-- BARIS TERAKHIR: SALDO AKHIR --}}
+                        <tr class="final-row bg-primary text-white font-bold border-t-2 border-gray-300">
+                            <td class="px-6 py-3 text-center uppercase" colspan="5">SALDO AKHIR HARI INI</td>
+                            <td class="px-6 py-3 text-right font-mono">Rp {{ number_format($currentBalance) }}</td>
+                        </tr>
                     </tbody>
-                    <tfoot class="bg-gray-50 border-t-2 border-primary">
-                        <tr class="font-bold text-xs">
-                            <td colspan="3" class="p-4 text-right uppercase text-gray-600 pr-4 tracking-wider">TOTAL PERGERAKAN PERIODE INI:</td>
-                            <td class="p-4 text-right font-mono text-green-700 bg-white border-l border-gray-200">Rp {{ number_format($totalMasuk) }}</td>
-                            <td class="p-4 text-right font-mono text-red-700 bg-white border-l border-gray-200">Rp {{ number_format($totalKeluar) }}</td>
-                            <td class="bg-gray-100 border-l border-gray-200"></td>
-                        </tr>
-                    </tfoot>
                 </table>
             </div>
         </div>
-
     </div>
 </div>
 
 <script>
     function exportToExcel() {
-        var startDate = "{{ $startDate }}";
-        var fileName = 'Laporan_Arus_Kas_' + startDate + '.xls';
-        var content = document.getElementById('printableArea').innerHTML;
+        var date = "{{ $filterDate }}";
+        var fileName = 'Laporan_Arus_Kas_' + date + '.xls';
+        
+        // Ambil elemen tabel
+        var tableHtml = document.getElementById('cashTable').outerHTML;
         
         var excelContent = `
             <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
@@ -236,7 +236,13 @@
                     th { background-color: #f0f0f0; font-weight: bold; }
                 </style>
             </head>
-            <body>${content}</body>
+            <body>
+                <h2>LAPORAN ARUS KAS (CASH FLOW)</h2>
+                <p>Tanggal: ${date}</p>
+                <p>Kantor: {{ $branchName }}</p>
+                <br>
+                ${tableHtml}
+            </body>
             </html>
         `;
 

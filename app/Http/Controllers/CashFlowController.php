@@ -7,6 +7,7 @@ use App\Models\JournalItem;
 use App\Models\ChartOfAccount;
 use App\Models\Branch;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class CashFlowController extends Controller
 {
@@ -14,104 +15,86 @@ class CashFlowController extends Controller
     {
         $user = Auth::user();
         
-        // 1. FILTER TANGGAL
-        $startDate = $request->start_date ?? date('Y-m-01');
-        $endDate   = $request->end_date ?? date('Y-m-t');
+        // 1. FILTER TANGGAL (HARIAN)
+        // Default hari ini jika tidak ada input
+        $filterDate = $request->input('date', date('Y-m-d'));
         
-        // 2. LOGIKA KEAMANAN CABANG (ANTI BOCOR)
-        // Kasir WAJIB punya branch_id. Jika null, jangan tampilkan semua, tapi tampilkan kosong.
-        
+        // 2. LOGIKA HAK AKSES CABANG
+        $branchId = null;
+        $branchName = 'SEMUA CABANG';
+        $isRestricted = false;
+
         if ($user->role == 'cashier') {
-            // A. Cek kolom branch_id di tabel users (jika ada)
+            // KASIR: Wajib Lock ke Cabangnya
             $branchId = $user->branch_id;
-
-            // B. Jika kosong, Cek tabel relasi (user_branches)
-            // Ini biasanya terjadi jika assign cabang pakai fitur Multi-Cabang di Admin
+            
             if (!$branchId) {
-                // Ambil cabang pertama yang ditugaskan ke user ini
                 $firstBranch = $user->branches->first();
-                if ($firstBranch) {
-                    $branchId = $firstBranch->id;
-                }
+                $branchId = $firstBranch ? $firstBranch->id : -1;
             }
-
-            // C. PENGAMAN TERAKHIR: 
-            // Jika masih tidak ketemu cabangnya, isi dengan -1 (ID palsu) 
-            // agar query tidak mereturn "Semua Data", melainkan "Data Kosong".
-            if (!$branchId) {
-                $branchId = -1; 
-            }
+            
+            $isRestricted = true; // Kunci View
+            
+            $b = Branch::find($branchId);
+            $branchName = $b ? $b->name : 'TIDAK ADA CABANG';
 
         } else {
-            // Untuk Admin/Owner, bebas pilih dari request
-            $branchId = $request->branch_id; 
-        }
+            // ADMIN/OWNER: Ambil dari Input Filter
+            $branchId = $request->input('branch_id');
+            $isRestricted = false; // Buka Dropdown
 
-        // [TAMPILAN] Ambil Nama Cabang untuk Judul Laporan
-        $branchName = 'SEMUA CABANG (GABUNGAN)';
-        if ($branchId && $branchId != -1) {
-            $branch = Branch::find($branchId);
-            if ($branch) {
-                $branchName = $branch->name;
+            if ($branchId) {
+                $b = Branch::find($branchId);
+                $branchName = $b ? $b->name : '-';
             }
-        } elseif ($branchId == -1) {
-            $branchName = 'TIDAK ADA AKSES CABANG';
         }
 
-        // 3. CARI ID AKUN "KAS KASIR" (1-1002)
+        // 3. CARI AKUN KAS (1-1002)
         $kasAccount = ChartOfAccount::where('code', '1-1002')->first();
         if (!$kasAccount) {
-            return back()->withErrors(['msg' => 'Akun Kas Kasir (1-1002) belum dibuat di Master COA.']);
+            return back()->withErrors(['msg' => 'Akun Kas Kasir (1-1002) tidak ditemukan di COA.']);
         }
 
-        // 4. HITUNG SALDO AWAL
-        // Query akan memaksa filter 'branch_id' jika user adalah kasir
-        $saldoAwalQuery = JournalItem::where('account_id', $kasAccount->id)
-            ->whereHas('journalEntry', function ($q) use ($startDate, $branchId) {
-                $q->where('date', '<', $startDate);
-                
-                // Filter Wajib
-                if ($branchId) $q->where('branch_id', $branchId);
-            });
+        // 4. HITUNG SALDO AWAL (Opening Balance)
+        // Saldo Awal = Total Masuk - Total Keluar (SEBELUM tanggal filter)
+        // [OPTIMIZED] Menggunakan DB::raw sum agar ringan
+        $saldoAwal = JournalItem::where('account_id', $kasAccount->id)
+            ->whereHas('journalEntry', function ($q) use ($filterDate, $branchId) {
+                $q->whereDate('date', '<', $filterDate); // Sebelum hari ini
+                if ($branchId && $branchId != -1) $q->where('branch_id', $branchId);
+            })
+            ->sum(DB::raw('debit - credit'));
 
-        $saldoAwal = $saldoAwalQuery->sum('debit') - $saldoAwalQuery->sum('credit');
-
-        // 5. AMBIL MUTASI DATA
-        $mutasi = JournalItem::with(['journalEntry', 'journalEntry.branch'])
+        // 5. AMBIL MUTASI (HANYA TANGGAL TERPILIH)
+        $mutasi = JournalItem::with(['journalEntry'])
             ->where('account_id', $kasAccount->id)
-            ->whereHas('journalEntry', function ($q) use ($startDate, $endDate, $branchId) {
-                $q->whereBetween('date', [$startDate, $endDate]);
-                
-                // Filter Wajib
-                if ($branchId) $q->where('branch_id', $branchId);
+            ->whereHas('journalEntry', function ($q) use ($filterDate, $branchId) {
+                $q->whereDate('date', $filterDate); // Hanya hari ini
+                if ($branchId && $branchId != -1) $q->where('branch_id', $branchId);
             })
             ->join('journal_entries', 'journal_items.journal_entry_id', '=', 'journal_entries.id')
             ->select(
                 'journal_items.*', 
                 'journal_entries.date as trx_date', 
                 'journal_entries.description as trx_desc', 
-                'journal_entries.reference_no as trx_ref'
+                'journal_entries.reference_no as trx_ref',
+                'journal_entries.created_at as entry_created_at'
             )
-            ->orderBy('trx_date', 'asc')
-            ->orderBy('journal_entries.id', 'asc')
+            ->orderBy('entry_created_at', 'asc') // Urutkan berdasarkan jam input
             ->get();
 
-        // 6. HITUNG RUNNING BALANCE
+        // 6. SUSUN DATA (Running Balance)
         $data = [];
         $currentBalance = $saldoAwal;
-        $totalMasuk = 0;
-        $totalKeluar = 0;
 
         foreach ($mutasi as $item) {
             $masuk = $item->debit;
             $keluar = $item->credit;
 
             $currentBalance += ($masuk - $keluar);
-            $totalMasuk += $masuk;
-            $totalKeluar += $keluar;
 
             $data[] = [
-                'date' => $item->trx_date,
+                'time' => date('H:i', strtotime($item->entry_created_at)), // Ambil jam saja
                 'ref'  => $item->trx_ref,
                 'desc' => $item->trx_desc,
                 'in'   => $masuk,
@@ -120,10 +103,13 @@ class CashFlowController extends Controller
             ];
         }
 
+        // List cabang untuk dropdown Admin
+        $branches = Branch::all();
+
         return view('admin.reports.cashflow', compact(
             'data', 'saldoAwal', 'currentBalance', 
-            'totalMasuk', 'totalKeluar', 
-            'startDate', 'endDate', 'branchId', 'branchName'
+            'filterDate', 'branchId', 'branchName', 
+            'isRestricted', 'branches'
         ));
     }
 }

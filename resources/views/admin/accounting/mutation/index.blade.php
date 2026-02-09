@@ -29,22 +29,12 @@
                 border-bottom: 2px solid #000; 
                 padding-bottom: 10px; 
             }
-            table { 
-                width: 100% !important; 
-                border-collapse: collapse !important; 
-                font-size: 11px !important; 
-                margin-bottom: 20px !important; 
-            }
-            th, td { 
-                border: 1px solid #000 !important; 
-                padding: 6px !important; 
-            }
+            table { width: 100% !important; border-collapse: collapse !important; font-size: 11px !important; margin-bottom: 20px !important; }
+            th, td { border: 1px solid #000 !important; padding: 6px !important; }
             thead { display: table-header-group; }
             tr { page-break-inside: avoid; }
-            * { 
-                color: #000 !important; 
-                text-shadow: none !important; 
-            }
+            
+            * { color: #000 !important; text-shadow: none !important; }
             .bg-primary, .bg-blue-50, .bg-green-50, .bg-red-50, .bg-yellow-50, .bg-gray-50, .bg-primary\/5, .bg-blue-50\/30 {
                 background-color: transparent !important;
             }
@@ -58,12 +48,11 @@
 
     {{-- BAGIAN 1: FORMULIR INPUT MUTASI (NO PRINT) --}}
     <div class="no-print px-6 pt-6 mb-6">
-        
         <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
             <div>
                 <h1 class="text-2xl font-bold text-gray-800 flex items-center gap-2">
                     <svg class="w-8 h-8 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
-                    Input & Mutasi Bank
+                    Mutasi & Rekening Koran
                 </h1>
                 <p class="text-gray-500 text-sm mt-1">Input perpindahan dana internal & Monitor mutasi bank.</p>
             </div>
@@ -105,7 +94,7 @@
                         <div>
                             <label class="block text-xs font-bold text-gray-500 uppercase mb-2">Cabang (Kas Fisik)</label>
                             @if($isRestricted)
-                                {{-- Jika KASIR: Tampilkan nama cabang tapi disabled, kirim ID via hidden --}}
+                                {{-- Jika KASIR: Tampilkan nama cabang tapi disabled --}}
                                 <input type="hidden" name="branch_id" value="{{ Auth::user()->branch_id ?? Auth::user()->branches->first()->id }}">
                                 <input type="text" value="{{ Auth::user()->branch->name ?? 'CABANG SAYA' }}" class="w-full border-gray-200 bg-gray-100 rounded-lg text-sm text-gray-500 cursor-not-allowed" disabled>
                             @else
@@ -201,25 +190,30 @@
             </form>
         </div>
 
-        {{-- AREA PRINTABLE (Isi Tabel Sama Persis, hanya Logic Header berubah sedikit) --}}
+        {{-- AREA PRINTABLE --}}
         <div id="printableArea" class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden card-box">
             
             <div class="print-header pt-4">
-                <h1 class="text-2xl font-bold uppercase">PT. DINAR MITRA PRATAMA</h1>
+                {{-- JUDUL KOP SURAT DINAMIS --}}
+                <h1 class="text-2xl font-bold uppercase">
+                    @if(isset($branchName) && $branchName != 'SEMUA CABANG')
+                        {{ $branchName }}
+                    @else
+                        PT. DINAR MITRA PRATAMA
+                    @endif
+                </h1>
+                
                 <p class="text-sm">Authorized Money Changer</p>
                 <hr class="my-2 border-black">
                 <h2 class="text-xl font-bold mt-2">REKENING KORAN / MUTASI BANK</h2>
+                
                 @if($selectedBank)
                     <p class="text-sm font-bold uppercase">{{ $selectedBank->name }}</p>
                 @endif
-                {{-- Tampilkan Info Cabang di Header Print --}}
-                @if($branchId)
-                    @php $printBranch = \App\Models\Branch::find($branchId); @endphp
-                    <p class="text-xs font-bold uppercase mt-1">Cabang: {{ $printBranch ? $printBranch->name : 'Semua Cabang' }}</p>
-                @elseif($isRestricted)
-                    <p class="text-xs font-bold uppercase mt-1">Cabang: {{ Auth::user()->branch->name ?? '-' }}</p>
-                @else
-                    <p class="text-xs font-bold uppercase mt-1">Data: SEMUA CABANG</p>
+                
+                {{-- Jika menampilkan semua cabang, beri keterangan --}}
+                @if(!isset($branchName) || $branchName == 'SEMUA CABANG')
+                    <p class="text-sm font-bold uppercase mt-1">DATA: SEMUA CABANG</p>
                 @endif
                 
                 <p class="text-xs">Periode: {{ \Carbon\Carbon::parse($startDate)->format('d/m/Y') }} - {{ \Carbon\Carbon::parse($endDate)->format('d/m/Y') }}</p>

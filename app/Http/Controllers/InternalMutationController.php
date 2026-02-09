@@ -16,29 +16,42 @@ use Carbon\Carbon;
 class InternalMutationController extends Controller
 {
     /**
-     * MENAMPILKAN HALAMAN REKENING KORAN (HISTORY GABUNGAN)
+     * MENAMPILKAN HALAMAN REKENING KORAN (OPTIMIZED)
      */
     public function index(Request $request)
     {
         $user = Auth::user();
 
-        // 1. FILTER CABANG (Role Based Access Control)
+        // 1. LOGIKA HAK AKSES CABANG
+        $branchId = null;
+        $isRestricted = false;
+
         if ($user->role == 'cashier') {
-            // Jika Kasir: KUNCI ke cabang dia sendiri
-            $branchId = $user->branch_id ?? $user->branches->first()->id ?? 0;
-            $isRestricted = true; // Flag untuk view (tanda terkunci)
+            $branchId = $user->branch_id;
+            if (!$branchId) {
+                $firstBranch = $user->branches->first();
+                $branchId = $firstBranch ? $firstBranch->id : -1;
+            }
+            $isRestricted = true; 
         } else {
-            // Jika Admin/Owner: Ambil dari Filter Request (Bisa Null = Semua Cabang)
+            // ADMIN/OWNER: Ambil dari Filter
             $branchId = $request->input('branch_id');
-            $isRestricted = false;
+            $isRestricted = false; 
         }
 
-        // 2. Filter Tanggal & Bank
+        // [BARU] TENTUKAN NAMA CABANG UNTUK JUDUL KOP SURAT
+        $branchName = 'SEMUA CABANG';
+        if ($branchId && $branchId != -1) {
+            $b = Branch::find($branchId);
+            $branchName = $b ? $b->name : 'SEMUA CABANG';
+        }
+
+        // 2. FILTER TANGGAL & BANK
         $startDate = $request->input('start_date', date('Y-m-01')); 
         $endDate   = $request->input('end_date', date('Y-m-d'));   
         $bankId    = $request->input('bank_id'); 
 
-        // 3. Ambil Data Pendukung
+        // 3. AMBIL DATA PENDUKUNG
         $branches = Branch::all();
         $banks = ChartOfAccount::where('type', 'ASSET')
                 ->where(function($q) {
@@ -49,7 +62,6 @@ class InternalMutationController extends Controller
                     ->orWhere('name', 'LIKE', '%BRI%');
                 })->get();
 
-        // Default Bank (Jika belum pilih, ambil pertama)
         if (!$bankId && $banks->count() > 0) {
             $bankId = $banks->first()->id;
         }
@@ -61,50 +73,32 @@ class InternalMutationController extends Controller
         if ($bankId) {
             $selectedBank = ChartOfAccount::find($bankId);
             
-            // ==========================================================
-            // A. HITUNG SALDO AWAL (Opening Balance)
-            // ==========================================================
-            // Catatan: Jika difilter per cabang, maka Saldo Awal adalah 
-            // "Kontribusi Cabang Tersebut" terhadap Bank ini sebelum tanggal Start.
-            
-            // 1. Saldo Awal Manual (Hanya dihitung jika TIDAK filter cabang spesifik, atau logic khusus)
-            // Namun agar konsisten, biasanya Opening Balance COA itu Global. 
-            // Jika filter cabang aktif, Opening Balance COA biasanya diabaikan atau dianggap 0 
-            // karena kita ingin melihat pergerakan murni cabang itu.
+            // A. HITUNG SALDO AWAL (OPTIMIZED SQL SUM)
             $coaOpen = ($branchId) ? 0 : ($selectedBank->opening_balance ?? 0);
 
-            // 2. Mutasi Internal Terdahulu (< StartDate)
             $qMutPast = InternalMutation::where('bank_account_id', $bankId)
                             ->where('transaction_date', '<', $startDate);
-            if ($branchId) $qMutPast->where('branch_id', $branchId); // Filter Cabang
+            if ($branchId && $branchId != -1) $qMutPast->where('branch_id', $branchId);
             
-            $pastMutations = $qMutPast->get();
-            $mutIn  = $pastMutations->where('type', 'cash_to_bank')->sum('amount');
-            $mutOut = $pastMutations->where('type', 'bank_to_cash')->sum('amount');
+            $mutIn  = (clone $qMutPast)->where('type', 'cash_to_bank')->sum('amount');
+            $mutOut = (clone $qMutPast)->where('type', 'bank_to_cash')->sum('amount');
 
-            // 3. Transaksi Nasabah Terdahulu (< StartDate)
             $qTrxPast = Transaction::where('bank_account_id', $bankId)
                         ->where('payment_method', 'TRANSFER')
                         ->where('created_at', '<', $startDate . ' 00:00:00');
-            if ($branchId) $qTrxPast->where('branch_id', $branchId); // Filter Cabang
+            if ($branchId && $branchId != -1) $qTrxPast->where('branch_id', $branchId);
 
-            $pastTrx = $qTrxPast->get();
-            $trxIn  = $pastTrx->where('type', 'sell')->sum('total_idr');
-            $trxOut = $pastTrx->where('type', 'buy')->sum('total_idr');
+            $trxIn  = (clone $qTrxPast)->where('type', 'sell')->sum('total_idr');
+            $trxOut = (clone $qTrxPast)->where('type', 'buy')->sum('total_idr');
 
-            // Total Saldo Awal
             $openingBalance = $coaOpen + ($mutIn + $trxIn) - ($mutOut + $trxOut);
 
-            // ==========================================================
             // B. AMBIL DATA PERIODE INI
-            // ==========================================================
-            
-            // Sumber 1: Mutasi Internal
             $qMutNow = InternalMutation::where('bank_account_id', $bankId)
                                 ->whereBetween('transaction_date', [$startDate, $endDate]);
-            if ($branchId) $qMutNow->where('branch_id', $branchId); // Filter Cabang
+            if ($branchId && $branchId != -1) $qMutNow->where('branch_id', $branchId);
 
-            $currentMutations = $qMutNow->get()
+            $currentMutations = $qMutNow->orderBy('created_at', 'asc')->get()
                                 ->map(function($item) {
                                     return [
                                         'date' => $item->transaction_date,
@@ -117,13 +111,12 @@ class InternalMutationController extends Controller
                                     ];
                                 });
 
-            // Sumber 2: Transaksi Nasabah
             $qTrxNow = Transaction::where('bank_account_id', $bankId)
                                 ->where('payment_method', 'TRANSFER')
                                 ->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
-            if ($branchId) $qTrxNow->where('branch_id', $branchId); // Filter Cabang
+            if ($branchId && $branchId != -1) $qTrxNow->where('branch_id', $branchId);
 
-            $currentTrx = $qTrxNow->get()
+            $currentTrx = $qTrxNow->orderBy('created_at', 'asc')->get()
                                 ->map(function($item) {
                                     return [
                                         'date' => date('Y-m-d', strtotime($item->created_at)),
@@ -139,10 +132,11 @@ class InternalMutationController extends Controller
             $history = $currentMutations->merge($currentTrx)->sortBy('created_at')->values();
         }
 
+        // Kirim $branchName ke View
         return view('admin.accounting.mutation.index', compact(
             'branches', 'banks', 'history', 
             'openingBalance', 'startDate', 'endDate', 'bankId', 
-            'selectedBank', 'branchId', 'isRestricted'
+            'selectedBank', 'branchId', 'isRestricted', 'branchName'
         ));
     }
 
@@ -150,7 +144,6 @@ class InternalMutationController extends Controller
     {
         $user = Auth::user();
 
-        // VALIDASI DASAR
         $rules = [
             'date' => 'required|date',
             'type' => 'required|in:bank_to_cash,cash_to_bank',
@@ -158,16 +151,13 @@ class InternalMutationController extends Controller
             'amount' => 'required|numeric|min:1',
         ];
 
-        // Jika Admin/Owner, wajib pilih cabang. Jika Kasir, cabang otomatis.
         if ($user->role !== 'cashier') {
             $rules['branch_id'] = 'required|exists:branches,id';
         }
 
         $request->validate($rules);
 
-        // TENTUKAN BRANCH ID
         if ($user->role == 'cashier') {
-            // Paksa pakai cabang kasir yang sedang login
             $branchId = $user->branch_id ?? $user->branches->first()->id;
             if (!$branchId) {
                 return back()->withErrors(['msg' => 'Error: Akun Anda tidak terhubung dengan cabang manapun.']);
@@ -176,7 +166,6 @@ class InternalMutationController extends Controller
             $branchId = $request->branch_id;
         }
 
-        // Cek Akun Kas Fisik
         $kasAccount = ChartOfAccount::where('code', '1-1002')->first();
         if (!$kasAccount) {
             return back()->withErrors(['msg' => 'Akun Kas Kasir (1-1002) tidak ditemukan di COA.']);
@@ -184,18 +173,16 @@ class InternalMutationController extends Controller
 
         DB::beginTransaction();
         try {
-            // A. Simpan Mutasi
             InternalMutation::create([
                 'transaction_date' => $request->date,
                 'type' => $request->type,
-                'branch_id' => $branchId, // Pakai yang sudah ditentukan
+                'branch_id' => $branchId,
                 'bank_account_id' => $request->bank_account_id,
                 'amount' => $request->amount,
                 'description' => $request->description,
                 'user_id' => $user->id
             ]);
 
-            // B. Jurnal Akuntansi
             $bankName = ChartOfAccount::find($request->bank_account_id)->name;
             $desc = $request->description ?? ($request->type == 'bank_to_cash' 
                     ? "Tarik Tunai Bank ($bankName) ke Kas Fisik" 

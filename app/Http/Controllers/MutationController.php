@@ -430,7 +430,6 @@ class MutationController extends Controller
         $totalCash = 0;
         $totalStocks = []; 
 
-        // LOOPING SETIAP CABANG (Agar akurat)
         foreach ($branchIds as $bId) {
             // 1. Ambil Modal Awal Terakhir
             $lastCap = InitialCapital::where('branch_id', $bId)
@@ -439,13 +438,13 @@ class MutationController extends Controller
                         ->first();
             
             $startCash = $lastCap ? $lastCap->amount : 0;
-            $dateCash  = $lastCap ? $lastCap->date : '2000-01-01'; // Titik Checkpoint
+            $dateCash  = $lastCap ? $lastCap->date : '2000-01-01';
             
             $capStocks = ($lastCap && $lastCap->forex_stocks) 
                 ? (is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks)
                 : [];
 
-            // 2. HITUNG MUTASI KAS (HANYA CASH) Sejak Modal Awal s/d Kemarin
+            // 2. HITUNG MUTASI KAS (Sejak Modal Awal s/d Kemarin) - OPTIMIZED SQL SUM
             
             // Masuk: Jual Valas Cash
             $cashIn = Transaction::where('branch_id', $bId)
@@ -461,26 +460,27 @@ class MutationController extends Controller
                         ->where('payment_method', 'CASH')
                         ->where('type', 'buy')->sum('total_idr');
             
-            // Keluar: Biaya Operasional (FIX PERPINDAHAN SALDO)
+            // Keluar: Biaya Operasional
             $expenses = Expense::where('branch_id', $bId)
                         ->where('date', '>=', $dateCash)
                         ->where('date', '<', $targetDate)
                         ->sum('amount');
 
-            // Mutasi Internal: Tarik/Setor Bank
-            $mutations = InternalMutation::where('branch_id', $bId)
+            // Mutasi Internal: Tarik/Setor Bank (OPTIMIZED)
+            // Tidak lagi ->get() semua data, tapi langsung sum() di database
+            $qMut = InternalMutation::where('branch_id', $bId)
                         ->where('transaction_date', '>=', $dateCash)
-                        ->where('transaction_date', '<', $targetDate)
-                        ->get();
+                        ->where('transaction_date', '<', $targetDate);
             
-            $bankToCash = $mutations->where('type', 'bank_to_cash')->sum('amount'); // Masuk
-            $cashToBank = $mutations->where('type', 'cash_to_bank')->sum('amount'); // Keluar
+            $bankToCash = (clone $qMut)->where('type', 'bank_to_cash')->sum('amount'); // Masuk
+            $cashToBank = (clone $qMut)->where('type', 'cash_to_bank')->sum('amount'); // Keluar
             
-            // RUMUS SALDO AKHIR KEMARIN (Menjadi Saldo Awal Hari Ini)
+            // RUMUS SALDO AKHIR KEMARIN
             $branchEndCash = $startCash + $cashIn - $cashOut - $expenses + $bankToCash - $cashToBank;
             $totalCash += $branchEndCash;
 
             // 3. HITUNG MUTASI STOK VALAS
+            // Bagian ini TETAP butuh ->get() karena Moving Average butuh data urut per baris
             foreach ($allCurrencies as $curr) {
                 $code = $curr->code;
                 $sData = $capStocks[$code] ?? ['qty' => 0, 'rate' => 0];
