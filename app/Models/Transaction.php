@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB; // <--- PENTING: Tambahan Library Database
 
 class Transaction extends Model
 {
@@ -12,7 +13,6 @@ class Transaction extends Model
     protected $table = 'transactions';
 
     // Kita ubah dari $guarded ke $fillable agar lebih eksplisit dan aman.
-    // Pastikan semua kolom baru ada di sini.
     protected $fillable = [
         'transaction_code',
         'branch_id',
@@ -20,8 +20,8 @@ class Transaction extends Model
         'shift_id',
         'no_nota',
         
-        // --- DATA NASABAH UTAMA (UPDATE) ---
-        'customer_type',        // <--- PENTING: Agar status KORPORASI tersimpan
+        // --- DATA NASABAH UTAMA ---
+        'customer_type',
         'customer_name',
         'customer_identity_no',
         'customer_id_type',
@@ -31,7 +31,7 @@ class Transaction extends Model
         'customer_job',
         'customer_country',
         
-        // --- DATA PENGURUS/PIC (UPDATE - KHUSUS KORPORASI) ---
+        // --- DATA PENGURUS/PIC ---
         'representative_name',    
         'representative_id_type', 
         'representative_id_no',   
@@ -49,6 +49,29 @@ class Transaction extends Model
         'payment_method',
         'bank_account_id',
     ];
+
+    /**
+     * SATPAM OTOMATIS (BOOTED METHOD)
+     * Fungsi ini akan jalan sendiri saat Transaksi dihapus.
+     */
+    protected static function booted()
+    {
+        static::deleting(function ($transaction) {
+            // 1. HAPUS JURNAL AKUNTANSI (Buku Besar)
+            // Cari jurnal yang Reference No-nya sama dengan No Nota transaksi ini
+            if ($transaction->no_nota) {
+                DB::table('journal_entries')
+                    ->where('reference_no', $transaction->no_nota)
+                    ->delete();
+            }
+
+            // 2. HAPUS ARUS KAS (Jika tabelnya terpisah/menggunakan tabel lain)
+            // (Opsional: Aktifkan jika Mamang punya tabel cash_flows terpisah)
+            // DB::table('cash_flows')->where('reference_no', $transaction->no_nota)->delete();
+        });
+    }
+
+    // --- RELASI-RELASI ---
 
     // Relasi ke User (Kasir)
     public function user()

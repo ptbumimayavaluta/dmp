@@ -199,4 +199,6 @@ Route::middleware(['auth'])->group(function () {
         });
         
     });
+            // Khusus upate jurnal dan buku besar jika ada error
+    // Route::get('/fix-jurnal', [JournalController::class, 'syncTransactionsToJournal']);
 });

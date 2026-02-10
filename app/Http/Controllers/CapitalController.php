@@ -7,12 +7,15 @@ use App\Models\InitialCapital;
 use App\Models\Branch;
 use App\Models\Currency;
 use Illuminate\Support\Facades\Auth;
-use App\Services\AccountingService;
+use Illuminate\Support\Facades\DB; // [PENTING] Tambahan baru buat transaksi aman
 use App\Models\JournalEntry;
 use App\Models\JournalItem;
 
 class CapitalController extends Controller
 {
+    /**
+     * HALAMAN UTAMA (Tidak ada perubahan logika dari yang lama)
+     */
     public function index(Request $request)
     {
         $branches = Branch::all();
@@ -37,7 +40,6 @@ class CapitalController extends Controller
                                 ->first();
             
             if ($existingCapital && $existingCapital->forex_stocks) {
-                // Decode JSON jika tersimpan sebagai string di database
                 $stocksData = is_string($existingCapital->forex_stocks) 
                     ? json_decode($existingCapital->forex_stocks, true) 
                     : $existingCapital->forex_stocks;
@@ -54,6 +56,9 @@ class CapitalController extends Controller
         return view('admin.capital.index', compact('branches', 'currencies', 'selectedDate', 'selectedBranch', 'existingCapital', 'existingStocks'));
     }
 
+    /**
+     * PROSES SIMPAN (Logika Jurnal Diperbaiki Total)
+     */
     public function store(Request $request)
     {
         $request->validate([
@@ -63,11 +68,10 @@ class CapitalController extends Controller
             'stocks' => 'array',
         ]);
 
-        // 1. Format stok valas menjadi JSON Array
+        // 1. Format stok valas ke JSON
         $formattedStocks = [];
         if ($request->has('stocks')) {
             foreach ($request->stocks as $code => $data) {
-                // Pastikan nilai numeric untuk menghindari error JSON
                 $qty = isset($data['qty']) ? (float) $data['qty'] : 0;
                 $rate = isset($data['rate']) ? (float) $data['rate'] : 0;
                 
@@ -78,62 +82,130 @@ class CapitalController extends Controller
             }
         }
 
-        // 2. SIMPAN KE DATABASE (UPDATE OR CREATE)
-        $capital = InitialCapital::updateOrCreate(
-            [
-                // Kunci Pencarian: Jika Tanggal & Cabang sama, maka UPDATE
-                'date' => $request->date,
+        DB::beginTransaction(); // Mulai Transaksi Database Aman
+        try {
+            // 2. SIMPAN KE DATABASE (InitialCapital) - Sama seperti lama
+            $capital = InitialCapital::updateOrCreate(
+                [
+                    'date' => $request->date,
+                    'branch_id' => $request->branch_id
+                ],
+                [
+                    'amount' => $request->amount_idr,
+                    'forex_stocks' => $formattedStocks, 
+                    'description' => 'Setoran Modal Awal Harian',
+                    'user_id' => Auth::id()
+                ]
+            );
+
+            // ====================================================
+            // 3. LOGIKA JURNAL OTOMATIS (MANDIRI & ANTI DUPLIKAT)
+            // ====================================================
+            
+            // A. Tentukan Reference No (Kita dukung 2 format agar aman)
+            // Format Baru (Simple): CAP-1 (Sesuai Script Recovery)
+            $refNoSimple = 'CAP-' . $capital->id;
+            
+            // Format Lama (Padding): CAP-000001 (Sesuai AccountingService lama)
+            $refNoPad = 'CAP-' . str_pad($capital->id, 6, '0', STR_PAD_LEFT);
+
+            // B. Hapus Jurnal Lama (Cek kedua format biar tidak duplikat)
+            // Ini akan menghapus jejak lama baik yang format CAP-1 maupun CAP-000001
+            $oldIds = JournalEntry::whereIn('reference_no', [$refNoSimple, $refNoPad])->pluck('id');
+            if ($oldIds->count() > 0) {
+                JournalItem::whereIn('journal_entry_id', $oldIds)->delete(); // Hapus Item
+                JournalEntry::whereIn('id', $oldIds)->delete(); // Hapus Header
+            }
+
+            // C. Hitung Total Nilai Valas (Parsir JSON)
+            $totalNilaiValas = 0;
+            foreach ($formattedStocks as $code => $data) {
+                $qty = isset($data['qty']) ? floatval($data['qty']) : 0;
+                $rate = isset($data['rate']) ? floatval($data['rate']) : 0;
+                $totalNilaiValas += ($qty * $rate);
+            }
+
+            $nilaiRupiah = floatval($request->amount_idr);
+            $totalModal = $totalNilaiValas + $nilaiRupiah;
+
+            // D. Buat Jurnal Baru (Jika ada nilainya)
+            if ($totalModal > 0) {
+                // Header Jurnal (Pakai format Simple biar konsisten sama recovery)
+                $journal = JournalEntry::create([
+                    'date'          => $request->date,
+                    'reference_no'  => $refNoSimple, 
+                    'description'   => 'Setor Modal Awal (Valas & IDR)',
+                    'branch_id'     => $request->branch_id,
+                    'created_by'    => Auth::id(),
+                ]);
+
+                // ID AKUN (HARDCODE SESUAI DATABASE ANDA BIAR PASTI BENAR)
+                $idKasKasir     = 2;   // Kas Kasir
+                $idPersediaan   = 5;   // Persediaan Valas
+                $idModalDisetor = 14;  // Modal Disetor
+
+                // DEBIT 1: PERSEDIAAN VALAS (Sesuai hitungan JSON)
+                if ($totalNilaiValas > 0) {
+                    JournalItem::create([
+                        'journal_entry_id' => $journal->id,
+                        'account_id'       => $idPersediaan, 
+                        'debit'            => $totalNilaiValas,
+                        'credit'           => 0,
+                    ]);
+                }
+
+                // DEBIT 2: KAS KASIR (Jika ada setoran Rupiah)
+                if ($nilaiRupiah > 0) {
+                    JournalItem::create([
+                        'journal_entry_id' => $journal->id,
+                        'account_id'       => $idKasKasir, 
+                        'debit'            => $nilaiRupiah,
+                        'credit'           => 0,
+                    ]);
+                }
+
+                // KREDIT: MODAL DISETOR (Total Keduanya)
+                JournalItem::create([
+                    'journal_entry_id' => $journal->id,
+                    'account_id'       => $idModalDisetor, 
+                    'debit'            => 0,
+                    'credit'           => $totalModal,
+                ]);
+            }
+
+            DB::commit();
+            
+            return redirect()->route('admin.capital.index', [
+                'date' => $request->date, 
                 'branch_id' => $request->branch_id
-            ],
-            [
-                // Data yang diperbarui/disimpan
-                'amount' => $request->amount_idr,
-                'forex_stocks' => $formattedStocks, // Laravel otomatis cast array ke JSON jika di model di-cast
-                'description' => 'Setoran Modal Awal Harian',
-                'user_id' => Auth::id()
-            ]
-        );
+            ])->with('success', 'Data Modal Disimpan & Buku Besar Telah Diupdate Otomatis!');
 
-        // 3. [PERBAIKAN LOGIKA] RESET JURNAL AKUNTANSI
-        // Agar tidak terjadi double entry jurnal saat update, hapus dulu jurnal lama.
-        
-        // Buat Referensi No (Sesuaikan format ini dengan yang ada di AccountingService)
-        // Biasanya formatnya: CAP-000001
-        $refNo = 'CAP-' . str_pad($capital->id, 6, '0', STR_PAD_LEFT);
-        
-        // Cari Jurnal Lama & Hapus
-        $oldJournal = JournalEntry::where('reference_no', $refNo)->first();
-        if ($oldJournal) {
-            JournalItem::where('journal_entry_id', $oldJournal->id)->delete();
-            $oldJournal->delete();
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->withErrors(['msg' => 'Gagal menyimpan: ' . $e->getMessage()]);
         }
-
-        // 4. BUAT JURNAL BARU (YANG SUDAH TERUPDATE)
-        AccountingService::recordCapital($capital);
-
-        return redirect()->route('admin.capital.index', [
-            'date' => $request->date, 
-            'branch_id' => $request->branch_id
-        ])->with('success', 'Data Modal & Stok Valas berhasil diperbarui! Jurnal Akuntansi telah disesuaikan.');
     }
     
+    /**
+     * PROSES HAPUS (Logika Hapus Jurnal Diperbaiki)
+     */
     public function destroy($id)
     {
         $capital = InitialCapital::findOrFail($id);
 
-        // 1. HAPUS JURNAL TERKAIT
-        $refNo = 'CAP-' . str_pad($capital->id, 6, '0', STR_PAD_LEFT);
+        // Hapus Jurnal (Cek 2 format referensi sekaligus)
+        $refNoSimple = 'CAP-' . $capital->id;
+        $refNoPad = 'CAP-' . str_pad($capital->id, 6, '0', STR_PAD_LEFT);
 
-        $journal = JournalEntry::where('reference_no', $refNo)->first();
-
-        if ($journal) {
-            JournalItem::where('journal_entry_id', $journal->id)->delete();
-            $journal->delete();
+        $oldIds = JournalEntry::whereIn('reference_no', [$refNoSimple, $refNoPad])->pluck('id');
+        
+        if ($oldIds->count() > 0) {
+            JournalItem::whereIn('journal_entry_id', $oldIds)->delete();
+            JournalEntry::whereIn('id', $oldIds)->delete();
         }
 
-        // 2. Hapus Data Modal
         $capital->delete();
 
-        return back()->with('success', 'Data Modal Harian & Jurnal Akuntansi berhasil dihapus.');
+        return back()->with('success', 'Data Modal & Jurnal Akuntansi berhasil dihapus.');
     }
 }
