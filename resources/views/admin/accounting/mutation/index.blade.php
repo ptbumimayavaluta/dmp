@@ -199,7 +199,7 @@
                     @if(isset($branchName) && $branchName != 'SEMUA CABANG')
                         {{ $branchName }}
                     @else
-                        PT. DINAR MITRA PRATAMA
+                        PT. CILI BALI LESTARI
                     @endif
                 </h1>
                 
@@ -242,12 +242,14 @@
                             <th class="px-6 py-3 text-right text-green-700">Masuk (Debit)</th>
                             <th class="px-6 py-3 text-right text-red-700">Keluar (Kredit)</th>
                             <th class="px-6 py-3 text-right text-primary bg-blue-50">Saldo</th>
+                            {{-- KOLOM BARU UNTUK AKSI (TIDAK DIPRINT) --}}
+                            <th class="px-6 py-3 text-center no-print">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
                         @if(!$bankId)
                             <tr>
-                                <td colspan="6" class="px-6 py-12 text-center text-gray-400">
+                                <td colspan="7" class="px-6 py-12 text-center text-gray-400">
                                     <svg class="w-12 h-12 mx-auto text-gray-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z"></path></svg>
                                     <p>Silakan pilih Bank terlebih dahulu pada filter di atas.</p>
                                 </td>
@@ -258,6 +260,7 @@
                                 <td class="px-6 py-3 text-center font-mono text-xs">{{ \Carbon\Carbon::parse($startDate)->format('d/m/Y') }}</td>
                                 <td class="px-6 py-3" colspan="4">SALDO AWAL (OPENING BALANCE)</td>
                                 <td class="px-6 py-3 text-right font-mono bg-yellow-100/50">Rp {{ number_format($openingBalance) }}</td>
+                                <td class="px-6 py-3 no-print"></td>
                             </tr>
 
                             {{-- LOOP HISTORY --}}
@@ -291,10 +294,25 @@
                                     <td class="px-6 py-3 text-right font-mono font-bold text-primary bg-blue-50/30 text-xs">
                                         Rp {{ number_format($runningBalance) }}
                                     </td>
+                                    
+                                    {{-- KOLOM AKSI (LOGIKA HAPUS) --}}
+                                    <td class="px-6 py-3 text-center no-print">
+                                        @if(isset($item['source']) && $item['source'] == 'INTERNAL')
+                                            <form action="{{ route('internal-mutation.destroy', $item['id']) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus mutasi ini? Jurnal juga akan terhapus.');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="text-red-500 hover:text-red-700 p-1 bg-red-50 hover:bg-red-100 rounded" title="Hapus Mutasi">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                </button>
+                                            </form>
+                                        @else
+                                            <span class="text-[10px] text-gray-300 italic">Auto</span>
+                                        @endif
+                                    </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="6" class="px-6 py-8 text-center text-gray-400 italic">
+                                    <td colspan="7" class="px-6 py-8 text-center text-gray-400 italic">
                                         Tidak ada transaksi pada periode ini.
                                     </td>
                                 </tr>
@@ -304,6 +322,7 @@
                             <tr class="bg-primary text-white font-bold border-t-2 border-gray-300">
                                 <td class="px-6 py-3 text-center" colspan="5">SALDO AKHIR PERIODE INI</td>
                                 <td class="px-6 py-3 text-right font-mono">Rp {{ number_format($runningBalance) }}</td>
+                                <td class="px-6 py-3 no-print"></td>
                             </tr>
                         @endif
                     </tbody>

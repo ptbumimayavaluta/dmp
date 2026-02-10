@@ -81,6 +81,7 @@ Route::middleware(['auth'])->group(function () {
     // 4. Mutasi Internal (Tarik/Setor Bank) - Shared Access
     Route::get('/internal-mutation', [InternalMutationController::class, 'index'])->name('internal-mutation.index');
     Route::post('/internal-mutation', [InternalMutationController::class, 'store'])->name('internal-mutation.store');
+    Route::delete('/internal-mutation/{id}', [InternalMutationController::class, 'destroy'])->name('internal-mutation.destroy');
     
     // ====================================================
     // 5. AREA KHUSUS ADMIN & OWNER

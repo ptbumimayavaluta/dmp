@@ -16,13 +16,12 @@ use Carbon\Carbon;
 class InternalMutationController extends Controller
 {
     /**
-     * MENAMPILKAN HALAMAN REKENING KORAN (OPTIMIZED)
+     * MENAMPILKAN HALAMAN REKENING KORAN
+     * (Tidak ada perubahan logika view, hanya menambahkan ID untuk tombol hapus nanti)
      */
     public function index(Request $request)
     {
         $user = Auth::user();
-
-        // 1. LOGIKA HAK AKSES CABANG
         $branchId = null;
         $isRestricted = false;
 
@@ -34,24 +33,20 @@ class InternalMutationController extends Controller
             }
             $isRestricted = true; 
         } else {
-            // ADMIN/OWNER: Ambil dari Filter
             $branchId = $request->input('branch_id');
             $isRestricted = false; 
         }
 
-        // [BARU] TENTUKAN NAMA CABANG UNTUK JUDUL KOP SURAT
         $branchName = 'SEMUA CABANG';
         if ($branchId && $branchId != -1) {
             $b = Branch::find($branchId);
             $branchName = $b ? $b->name : 'SEMUA CABANG';
         }
 
-        // 2. FILTER TANGGAL & BANK
         $startDate = $request->input('start_date', date('Y-m-01')); 
         $endDate   = $request->input('end_date', date('Y-m-d'));   
         $bankId    = $request->input('bank_id'); 
 
-        // 3. AMBIL DATA PENDUKUNG
         $branches = Branch::all();
         $banks = ChartOfAccount::where('type', 'ASSET')
                 ->where(function($q) {
@@ -72,67 +67,59 @@ class InternalMutationController extends Controller
 
         if ($bankId) {
             $selectedBank = ChartOfAccount::find($bankId);
-            
-            // A. HITUNG SALDO AWAL (OPTIMIZED SQL SUM)
             $coaOpen = ($branchId) ? 0 : ($selectedBank->opening_balance ?? 0);
 
-            $qMutPast = InternalMutation::where('bank_account_id', $bankId)
-                            ->where('transaction_date', '<', $startDate);
+            $qMutPast = InternalMutation::where('bank_account_id', $bankId)->where('transaction_date', '<', $startDate);
             if ($branchId && $branchId != -1) $qMutPast->where('branch_id', $branchId);
-            
             $mutIn  = (clone $qMutPast)->where('type', 'cash_to_bank')->sum('amount');
             $mutOut = (clone $qMutPast)->where('type', 'bank_to_cash')->sum('amount');
 
-            $qTrxPast = Transaction::where('bank_account_id', $bankId)
-                        ->where('payment_method', 'TRANSFER')
-                        ->where('created_at', '<', $startDate . ' 00:00:00');
+            $qTrxPast = Transaction::where('bank_account_id', $bankId)->where('payment_method', 'TRANSFER')->where('created_at', '<', $startDate . ' 00:00:00');
             if ($branchId && $branchId != -1) $qTrxPast->where('branch_id', $branchId);
-
             $trxIn  = (clone $qTrxPast)->where('type', 'sell')->sum('total_idr');
             $trxOut = (clone $qTrxPast)->where('type', 'buy')->sum('total_idr');
 
             $openingBalance = $coaOpen + ($mutIn + $trxIn) - ($mutOut + $trxOut);
 
-            // B. AMBIL DATA PERIODE INI
-            $qMutNow = InternalMutation::where('bank_account_id', $bankId)
-                                ->whereBetween('transaction_date', [$startDate, $endDate]);
+            // MUTASI MANUAL
+            $qMutNow = InternalMutation::where('bank_account_id', $bankId)->whereBetween('transaction_date', [$startDate, $endDate]);
             if ($branchId && $branchId != -1) $qMutNow->where('branch_id', $branchId);
 
             $currentMutations = $qMutNow->orderBy('created_at', 'asc')->get()
                                 ->map(function($item) {
                                     return [
+                                        'id' => $item->id, // [PENTING] Butuh ID untuk hapus
                                         'date' => $item->transaction_date,
                                         'created_at' => $item->created_at,
                                         'type_label' => $item->type == 'cash_to_bank' ? 'Setor Tunai (Deposit)' : 'Tarik Tunai (Withdraw)',
                                         'description' => $item->description ?? 'Mutasi Internal',
                                         'debit' => $item->type == 'cash_to_bank' ? $item->amount : 0, 
                                         'credit' => $item->type == 'bank_to_cash' ? $item->amount : 0,
-                                        'source' => 'INTERNAL'
+                                        'source' => 'INTERNAL' // Penanda biar muncul tombol hapus
                                     ];
                                 });
 
-            $qTrxNow = Transaction::where('bank_account_id', $bankId)
-                                ->where('payment_method', 'TRANSFER')
-                                ->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
+            // MUTASI DARI TRANSAKSI
+            $qTrxNow = Transaction::where('bank_account_id', $bankId)->where('payment_method', 'TRANSFER')->whereBetween('created_at', [$startDate . ' 00:00:00', $endDate . ' 23:59:59']);
             if ($branchId && $branchId != -1) $qTrxNow->where('branch_id', $branchId);
 
             $currentTrx = $qTrxNow->orderBy('created_at', 'asc')->get()
                                 ->map(function($item) {
                                     return [
+                                        'id' => $item->id,
                                         'date' => date('Y-m-d', strtotime($item->created_at)),
                                         'created_at' => $item->created_at,
                                         'type_label' => $item->type == 'sell' ? 'Terima Transfer (Jual Valas)' : 'Transfer Keluar (Beli Valas)',
                                         'description' => $item->customer_name . ' (' . $item->currency . ' ' . number_format($item->amount_foreign) . ')',
                                         'debit' => $item->type == 'sell' ? $item->total_idr : 0,
                                         'credit' => $item->type == 'buy' ? $item->total_idr : 0,
-                                        'source' => 'TRANSACTION'
+                                        'source' => 'TRANSACTION' // Transaksi jangan dihapus dari sini
                                     ];
                                 });
 
             $history = $currentMutations->merge($currentTrx)->sortBy('created_at')->values();
         }
 
-        // Kirim $branchName ke View
         return view('admin.accounting.mutation.index', compact(
             'branches', 'banks', 'history', 
             'openingBalance', 'startDate', 'endDate', 'bankId', 
@@ -159,21 +146,18 @@ class InternalMutationController extends Controller
 
         if ($user->role == 'cashier') {
             $branchId = $user->branch_id ?? $user->branches->first()->id;
-            if (!$branchId) {
-                return back()->withErrors(['msg' => 'Error: Akun Anda tidak terhubung dengan cabang manapun.']);
-            }
+            if (!$branchId) return back()->withErrors(['msg' => 'Error: Akun Anda tidak terhubung dengan cabang manapun.']);
         } else {
             $branchId = $request->branch_id;
         }
 
         $kasAccount = ChartOfAccount::where('code', '1-1002')->first();
-        if (!$kasAccount) {
-            return back()->withErrors(['msg' => 'Akun Kas Kasir (1-1002) tidak ditemukan di COA.']);
-        }
+        if (!$kasAccount) return back()->withErrors(['msg' => 'Akun Kas Kasir (1-1002) tidak ditemukan di COA.']);
 
         DB::beginTransaction();
         try {
-            InternalMutation::create([
+            // 1. BUAT DATA MUTASI DULU
+            $mutation = InternalMutation::create([
                 'transaction_date' => $request->date,
                 'type' => $request->type,
                 'branch_id' => $branchId,
@@ -183,14 +167,24 @@ class InternalMutationController extends Controller
                 'user_id' => $user->id
             ]);
 
+            // 2. BUAT JURNAL DENGAN REFERENSI PASTI (MUT-ID)
+            // Ini kuncinya: Pakai ID Mutasi agar bisa dilacak & dihapus
+            $refNo = 'MUT-' . str_pad($mutation->id, 6, '0', STR_PAD_LEFT);
             $bankName = ChartOfAccount::find($request->bank_account_id)->name;
             $desc = $request->description ?? ($request->type == 'bank_to_cash' 
                     ? "Tarik Tunai Bank ($bankName) ke Kas Fisik" 
                     : "Setor Tunai Kas Fisik ke Bank ($bankName)");
 
+            // Hapus jurnal lama jika ada (Jaga-jaga duplikat)
+            $oldJournal = JournalEntry::where('reference_no', $refNo)->first();
+            if ($oldJournal) {
+                JournalItem::where('journal_entry_id', $oldJournal->id)->delete();
+                $oldJournal->delete();
+            }
+
             $journal = JournalEntry::create([
                 'branch_id' => $branchId,
-                'reference_no' => 'MUT-' . time(),
+                'reference_no' => $refNo, // <-- SUDAH AMAN SEKARANG
                 'date' => $request->date,
                 'description' => $desc,
                 'user_id' => $user->id,
@@ -208,11 +202,37 @@ class InternalMutationController extends Controller
             JournalItem::create(['journal_entry_id' => $journal->id, 'account_id' => $creditAcc, 'debit' => 0, 'credit' => $request->amount]);
 
             DB::commit();
-            return back()->with('success', 'Mutasi Berhasil Disimpan!');
+            return back()->with('success', 'Mutasi Berhasil Disimpan & Dijurnal!');
 
         } catch (\Exception $e) {
             DB::rollBack();
             return back()->withErrors(['msg' => 'Gagal menyimpan: ' . $e->getMessage()]);
         }
+    }
+
+    /**
+     * [BARU] FITUR HAPUS MUTASI
+     * Menghapus Data Mutasi + Jurnal Terkait secara Otomatis
+     */
+    public function destroy($id)
+    {
+        $mutation = InternalMutation::findOrFail($id);
+
+        // Hanya Owner/Admin yang boleh hapus (Opsional)
+        // if (Auth::user()->role == 'cashier') return back()->withErrors(['msg' => 'Akses Ditolak.']);
+
+        // 1. HAPUS JURNAL TERKAIT
+        $refNo = 'MUT-' . str_pad($mutation->id, 6, '0', STR_PAD_LEFT);
+        $journal = JournalEntry::where('reference_no', $refNo)->first();
+
+        if ($journal) {
+            JournalItem::where('journal_entry_id', $journal->id)->delete();
+            $journal->delete();
+        }
+
+        // 2. HAPUS MUTASI
+        $mutation->delete();
+
+        return back()->with('success', 'Data Mutasi & Jurnal berhasil dihapus.');
     }
 }
