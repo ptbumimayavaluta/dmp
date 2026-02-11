@@ -6,9 +6,9 @@ use Illuminate\Http\Request;
 use App\Models\FixedAsset;
 use App\Models\AssetDepreciation;
 use App\Models\Branch;
-use App\Models\JournalEntry; // [BARU] Untuk akses hapus jurnal
-use App\Models\JournalItem;  // [BARU] Untuk akses hapus item jurnal
-use App\Services\AccountingService; // [PENTING] Panggil Service Akuntansi
+use App\Models\JournalEntry; 
+use App\Models\JournalItem;  
+use App\Services\AccountingService; 
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -29,10 +29,12 @@ class AssetController extends Controller
             'purchase_cost' => 'required|numeric|min:0',
             'useful_life_months' => 'required|integer|min:1',
             'residual_value' => 'nullable|numeric|min:0',
+            'branch_id' => 'required|exists:branches,id', // Validasi tambahan
         ]);
 
-        DB::transaction(function () use ($request) {
-            // 1. Simpan Data Aset
+        DB::beginTransaction();
+        try {
+            // 1. Simpan Data Aset Header
             $asset = FixedAsset::create([
                 'name' => strtoupper($request->name),
                 'serial_number' => $request->serial_number,
@@ -40,53 +42,69 @@ class AssetController extends Controller
                 'purchase_cost' => $request->purchase_cost,
                 'useful_life_months' => $request->useful_life_months,
                 'residual_value' => $request->residual_value ?? 0,
-                'book_value' => $request->purchase_cost, // Awalnya sama dengan harga beli
+                'book_value' => $request->purchase_cost, 
                 'branch_id' => $request->branch_id,
                 'status' => 'ACTIVE'
             ]);
 
-            // 2. Hitung Penyusutan (Metode Garis Lurus / Straight Line)
-            // Rumus: (Harga - Residu) / Bulan
+            // 2. Hitung Penyusutan (Straight Line)
             $depreciableAmount = $asset->purchase_cost - $asset->residual_value;
-            $monthlyDepreciation = $depreciableAmount / $asset->useful_life_months;
+            // Gunakan pembulatan 2 desimal agar rapi
+            $monthlyDepreciation = round($depreciableAmount / $asset->useful_life_months, 2);
 
-            // 3. Generate Jadwal Penyusutan ke Depan
+            // 3. [OPTIMASI SQL] Generate Array untuk Bulk Insert
+            // Daripada insert 60x ke database, kita tumpuk di array lalu insert 1x
+            $schedule = [];
+            $currentDate = Carbon::parse($asset->purchase_date);
+
             for ($i = 1; $i <= $asset->useful_life_months; $i++) {
-                // Tanggal penyusutan adalah akhir bulan dari tanggal beli + i bulan
-                $depDate = Carbon::parse($asset->purchase_date)->addMonths($i)->endOfMonth();
+                // Clone tanggal agar tidak bergeser referensinya
+                $depDate = $currentDate->copy()->addMonths($i)->endOfMonth();
 
-                AssetDepreciation::create([
+                $schedule[] = [
                     'fixed_asset_id' => $asset->id,
-                    'date' => $depDate,
+                    'date' => $depDate->format('Y-m-d'), // Format string untuk SQL
                     'amount' => $monthlyDepreciation,
-                ]);
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
             }
 
-            // 4. [BARU] AUTO JURNAL PEMBELIAN ASET
-            // Ini akan membuat Jurnal: Debit Aset Tetap, Kredit Kas Besar
-            AccountingService::recordAssetPurchase($asset);
-        });
+            // Eksekusi Bulk Insert (Sangat Cepat)
+            if (count($schedule) > 0) {
+                // Pecah jadi chunk 500 baris jaga-jaga kalau aset umurnya 100 tahun
+                foreach (array_chunk($schedule, 500) as $chunk) {
+                    AssetDepreciation::insert($chunk);
+                }
+            }
 
-        return back()->with('success', 'Aset Berhasil Disimpan & Dijurnalkan ke Neraca!');
+            // 4. Auto Jurnal
+            if (class_exists(AccountingService::class)) {
+                AccountingService::recordAssetPurchase($asset);
+            }
+
+            DB::commit();
+            return back()->with('success', 'Aset Berhasil Disimpan & Dijurnalkan ke Neraca!');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->withErrors(['msg' => 'Gagal menyimpan aset: ' . $e->getMessage()]);
+        }
     }
 
     public function destroy($id)
     {
         $asset = FixedAsset::findOrFail($id);
 
-        // [BARU] HAPUS JURNAL AKUNTANSI TERKAIT
-        // Kita cari jurnal dengan Reference No: AST-0000XX
+        // Hapus Jurnal Terkait (Reference: AST-ID)
         $refNo = 'AST-' . str_pad($asset->id, 6, '0', STR_PAD_LEFT);
         
         $journal = JournalEntry::where('reference_no', $refNo)->first();
         if ($journal) {
-            // Hapus detail items (Debit/Kredit)
             JournalItem::where('journal_entry_id', $journal->id)->delete();
-            // Hapus header jurnal
             $journal->delete();
         }
 
-        // Hapus Data Aset (History penyusutan terhapus via Cascade di database)
         $asset->delete(); 
         
         return back()->with('success', 'Data Aset & Jurnal Akuntansi Berhasil Dihapus.');

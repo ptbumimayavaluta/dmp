@@ -57,7 +57,6 @@ class JournalController extends Controller
         $branches = Branch::all();
         $users = User::whereIn('role', ['admin', 'cashier'])->orderBy('name')->get();
 
-        // [PERBAIKAN] Menggunakan 'journal' (tanpa s) sesuai nama folder Anda
         return view('admin.accounting.journal.index', compact(
             'entries', 'branches', 'users', 
             'startDate', 'endDate', 'branchId', 'userId'
@@ -72,7 +71,6 @@ class JournalController extends Controller
         // Ambil semua akun untuk dropdown
         $accounts = ChartOfAccount::orderBy('code')->get();
         
-        // [PERBAIKAN] Menggunakan 'journal' (tanpa s) sesuai nama folder Anda
         return view('admin.accounting.journal.create', compact('accounts'));
     }
 
@@ -127,7 +125,6 @@ class JournalController extends Controller
             }
         });
 
-        // Redirect tetap ke route 'journals' (jamak) karena di web.php biasanya pakai jamak
         return redirect()->route('accounting.journals.index')->with('success', 'Jurnal Umum Berhasil Disimpan.');
     }
 
@@ -146,13 +143,19 @@ class JournalController extends Controller
         
         return back()->with('success', 'Data Jurnal & Buku Besar Berhasil Dihapus.');
     }
+
+    /**
+     * DETEKSI JURNAL HANTU (YANG TIDAK PUNYA TRANSAKSI ASLI)
+     */
     public function ghosts()
     {
+        // [PERINGATAN] Jika transaksi > 50rb, pluck() bisa berat. 
+        // Tapi untuk fitur maintenance ini masih bisa ditoleransi dibanding sync.
+        
         // 1. Ambil semua No Nota yang SAH dari tabel Transaksi
         $notaSah = \App\Models\Transaction::pluck('no_nota')->toArray();
 
         // 2. Cari Jurnal yang MENYAMAR jadi Transaksi tapi GAK ADA di daftar sah
-        // Kita cari yang depannya TRX, MR, W, SL, RC, AS, atau angka 0000
         $hantu = JournalEntry::where(function($q) {
                         $q->where('reference_no', 'LIKE', 'TRX%')
                           ->orWhere('reference_no', 'LIKE', 'MR%')
@@ -162,7 +165,7 @@ class JournalController extends Controller
                           ->orWhere('reference_no', 'LIKE', 'AS%')
                           ->orWhere('reference_no', 'LIKE', '0000%'); 
                   })
-                  ->whereNotIn('reference_no', $notaSah) // Kuncinya di sini (Gak punya bapak)
+                  ->whereNotIn('reference_no', $notaSah) 
                   ->orderBy('date', 'desc')
                   ->get();
 
@@ -190,87 +193,95 @@ class JournalController extends Controller
         return back()->withErrors(['msg' => 'Tidak ada data yang dipilih.']);
     }
 
+    /**
+     * SINKRONISASI DARURAT (RECOVERY)
+     * [OPTIMIZED] Menggunakan Chunk agar tidak Crash Memory
+     */
     public function syncTransactionsToJournal()
     {
-        // 1. Ambil Semua Transaksi
-        $transactions = \App\Models\Transaction::all();
-        
-        $counter = 0;
-        
         // --- KONFIGURASI AKUN ---
         $idKasKasir      = 2;   
         $idPersediaan    = 5;   
         $idPendapatan    = 18;  
+        
+        $counter = 0;
 
         DB::beginTransaction();
         try {
-            foreach ($transactions as $trx) {
+            // [OPTIMASI MEMORY]
+            // Jangan pakai all(), tapi pakai chunk(100).
+            // Ini akan memproses 100 data, lalu membuang memori, ambil 100 lagi, dst.
+            // Aman untuk puluhan ribu data.
+            \App\Models\Transaction::chunk(100, function ($transactions) use (&$counter, $idKasKasir, $idPersediaan, $idPendapatan) {
                 
-                // [RAHASIA V4]
-                // Kita gunakan ID Transaksi sebagai pembeda unik
-                // Format Ref: NO_NOTA + "-" + ID_TRANSAKSI
-                // Contoh: 000020-452
-                $uniqueRef = $trx->no_nota . '-' . $trx->id;
-
-                // Cek apakah data unik ini sudah ada?
-                $exists = JournalEntry::where('reference_no', $uniqueRef)->exists();
-
-                if (!$exists) {
+                foreach ($transactions as $trx) {
                     
-                    // LOGIKA BANK: Jika Transfer & ada ID Bank (3/4), pakai itu. Jika tidak, Kas (2).
-                    $akunKeuanganId = $trx->bank_account_id ? $trx->bank_account_id : $idKasKasir;
+                    // [RAHASIA V4]
+                    // Format Ref: NO_NOTA + "-" + ID_TRANSAKSI
+                    $uniqueRef = $trx->no_nota . '-' . $trx->id;
 
-                    $debitAccountId  = null; 
-                    $creditAccountId = null;
-                    $desc = "";
+                    // Cek apakah data unik ini sudah ada?
+                    // Note: Query dalam loop (N+1) masih terjadi tapi karena chunk, 
+                    // memory PHP tidak akan meledak.
+                    $exists = JournalEntry::where('reference_no', $uniqueRef)->exists();
 
-                    if ($trx->type == 'buy') {
-                        $debitAccountId  = $idPersediaan;
-                        $creditAccountId = $akunKeuanganId;
-                        $desc = "Beli Valas";
-
-                    } elseif ($trx->type == 'sell') {
-                        $debitAccountId  = $akunKeuanganId;
-                        $creditAccountId = $idPendapatan;
-                        $desc = "Jual Valas";
-                    }
-
-                    if ($debitAccountId && $creditAccountId) {
+                    if (!$exists) {
                         
-                        // Header
-                        $journal = JournalEntry::create([
-                            'date'          => $trx->created_at,
-                            'reference_no'  => $uniqueRef, // Pakai Ref Unik
-                            'description'   => $desc . ' - ' . ($trx->customer_name ?? 'Umum'),
-                            'branch_id'     => $trx->branch_id ?? 1, 
-                            'created_by'    => $trx->user_id ?? 1,
-                            'created_at'    => $trx->created_at,
-                            'updated_at'    => $trx->updated_at,
-                        ]);
+                        // LOGIKA BANK: Jika Transfer & ada ID Bank (3/4), pakai itu. Jika tidak, Kas (2).
+                        $akunKeuanganId = $trx->bank_account_id ? $trx->bank_account_id : $idKasKasir;
 
-                        // Debit
-                        JournalItem::create([
-                            'journal_entry_id' => $journal->id,
-                            'account_id'       => $debitAccountId,
-                            'debit'            => $trx->total_idr,
-                            'credit'           => 0,
-                        ]);
+                        $debitAccountId  = null; 
+                        $creditAccountId = null;
+                        $desc = "";
 
-                        // Kredit
-                        JournalItem::create([
-                            'journal_entry_id' => $journal->id,
-                            'account_id'       => $creditAccountId,
-                            'debit'            => 0,
-                            'credit'           => $trx->total_idr,
-                        ]);
+                        if ($trx->type == 'buy') {
+                            $debitAccountId  = $idPersediaan;
+                            $creditAccountId = $akunKeuanganId;
+                            $desc = "Beli Valas";
 
-                        $counter++;
+                        } elseif ($trx->type == 'sell') {
+                            $debitAccountId  = $akunKeuanganId;
+                            $creditAccountId = $idPendapatan;
+                            $desc = "Jual Valas";
+                        }
+
+                        if ($debitAccountId && $creditAccountId) {
+                            
+                            // Header
+                            $journal = JournalEntry::create([
+                                'date'          => $trx->created_at,
+                                'reference_no'  => $uniqueRef, // Pakai Ref Unik
+                                'description'   => $desc . ' - ' . ($trx->customer_name ?? 'Umum'),
+                                'branch_id'     => $trx->branch_id ?? 1, 
+                                'created_by'    => $trx->user_id ?? 1,
+                                'created_at'    => $trx->created_at,
+                                'updated_at'    => $trx->updated_at,
+                            ]);
+
+                            // Debit
+                            JournalItem::create([
+                                'journal_entry_id' => $journal->id,
+                                'account_id'       => $debitAccountId,
+                                'debit'            => $trx->total_idr,
+                                'credit'           => 0,
+                            ]);
+
+                            // Kredit
+                            JournalItem::create([
+                                'journal_entry_id' => $journal->id,
+                                'account_id'       => $creditAccountId,
+                                'debit'            => 0,
+                                'credit'           => $trx->total_idr,
+                            ]);
+
+                            $counter++;
+                        }
                     }
                 }
-            }
+            });
             
             DB::commit();
-            return "SEMPURNA! Berhasil memulihkan $counter Data Transaksi (Semua Pecahan Masuk).";
+            return "SEMPURNA! Proses Recovery Selesai. $counter Jurnal Baru Berhasil Dibuat.";
 
         } catch (\Exception $e) {
             DB::rollBack();

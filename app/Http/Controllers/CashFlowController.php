@@ -6,10 +6,10 @@ use Illuminate\Http\Request;
 use App\Models\JournalItem;
 use App\Models\ChartOfAccount;
 use App\Models\Branch;
-use App\Models\Transaction;      // Tambahan Wajib
-use App\Models\Expense;          // Tambahan Wajib
-use App\Models\InitialCapital;   // Tambahan Wajib
-use App\Models\InternalMutation; // Tambahan Wajib
+use App\Models\Transaction;      
+use App\Models\Expense;          
+use App\Models\InitialCapital;   
+use App\Models\InternalMutation; 
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -52,7 +52,7 @@ class CashFlowController extends Controller
         }
 
         // ==================================================================================
-        // 4. HITUNG SALDO AWAL (MENGGUNAKAN LOGIKA MUTATION CONTROLLER AGAR TIDAK MINUS)
+        // 4. HITUNG SALDO AWAL (OPTIMIZED SQL AGGREGATION)
         // ==================================================================================
         
         // Tentukan daftar cabang yang akan dihitung
@@ -71,38 +71,42 @@ class CashFlowController extends Controller
                         ->orderBy('date', 'desc')
                         ->first();
             
-            // Jika ada modal awal, start dari situ. Jika tidak, start dari 0 (atau 2000-01-01)
+            // Start Point
             $startCash = $lastCap ? $lastCap->amount : 0;
-            $dateCheckpoint = $lastCap ? $lastCap->date : '2000-01-01';
+            $dateCheckpoint = $lastCap ? $lastCap->date : '2000-01-01'; // Fallback aman
 
-            // B. Hitung Pergerakan Uang dari Tanggal Modal s/d Kemarin (Sebelum Filter Date)
-            
-            // 1. Transaksi Tunai (Jual = Masuk, Beli = Keluar)
-            $cashIn = Transaction::where('branch_id', $bId)
+            // [OPTIMASI 1] Gabungkan Query Transaksi (Cash In & Cash Out) jadi 1 Query
+            $trxSummary = Transaction::selectRaw("
+                            SUM(CASE WHEN type = 'sell' THEN total_idr ELSE 0 END) as total_in,
+                            SUM(CASE WHEN type = 'buy' THEN total_idr ELSE 0 END) as total_out
+                        ")
+                        ->where('branch_id', $bId)
                         ->where('created_at', '>=', $dateCheckpoint . ' 00:00:00')
-                        ->where('created_at', '<', $filterDate . ' 00:00:00') 
-                        ->where('payment_method', 'CASH')
-                        ->where('type', 'sell')->sum('total_idr');
+                        ->where('created_at', '<', $filterDate . ' 00:00:00') // Sampai sebelum hari ini
+                        ->where('payment_method', 'CASH') // Hanya Tunai
+                        ->first();
 
-            $cashOut = Transaction::where('branch_id', $bId)
-                        ->where('created_at', '>=', $dateCheckpoint . ' 00:00:00')
-                        ->where('created_at', '<', $filterDate . ' 00:00:00')
-                        ->where('payment_method', 'CASH')
-                        ->where('type', 'buy')->sum('total_idr');
+            $cashIn  = $trxSummary->total_in ?? 0;
+            $cashOut = $trxSummary->total_out ?? 0;
 
-            // 2. Biaya Operasional (Keluar)
+            // [OPTIMASI 2] Biaya Operasional (Simple Sum)
             $expenses = Expense::where('branch_id', $bId)
                         ->where('date', '>=', $dateCheckpoint)
                         ->where('date', '<', $filterDate)
                         ->sum('amount');
 
-            // 3. Mutasi Internal (Tarik Bank = Masuk, Setor Bank = Keluar)
-            $qMut = InternalMutation::where('branch_id', $bId)
+            // [OPTIMASI 3] Mutasi Internal (Gabung In/Out)
+            $mutSummary = InternalMutation::selectRaw("
+                            SUM(CASE WHEN type = 'bank_to_cash' THEN amount ELSE 0 END) as bank_to_cash,
+                            SUM(CASE WHEN type = 'cash_to_bank' THEN amount ELSE 0 END) as cash_to_bank
+                        ")
+                        ->where('branch_id', $bId)
                         ->where('transaction_date', '>=', $dateCheckpoint)
-                        ->where('transaction_date', '<', $filterDate);
+                        ->where('transaction_date', '<', $filterDate)
+                        ->first();
             
-            $bankToCash = (clone $qMut)->where('type', 'bank_to_cash')->sum('amount');
-            $cashToBank = (clone $qMut)->where('type', 'cash_to_bank')->sum('amount');
+            $bankToCash = $mutSummary->bank_to_cash ?? 0;
+            $cashToBank = $mutSummary->cash_to_bank ?? 0;
 
             // C. Total Saldo Awal Cabang Ini
             $branchStartBalance = $startCash + $cashIn - $cashOut - $expenses + $bankToCash - $cashToBank;
@@ -112,26 +116,31 @@ class CashFlowController extends Controller
         }
 
         // ==================================================================================
-        // 5. AMBIL MUTASI HARI INI (TETAP PAKAI JURNAL AGAR DETAILNYA LENGKAP)
+        // 5. AMBIL MUTASI HARI INI (OPTIMIZED JOIN)
         // ==================================================================================
-        $mutasi = JournalItem::with(['journalEntry'])
-            ->where('account_id', $kasAccount->id)
-            ->whereHas('journalEntry', function ($q) use ($filterDate, $branchId) {
-                $q->whereDate('date', $filterDate); // Hanya hari ini
-                if ($branchId && $branchId != -1) $q->where('branch_id', $branchId);
-            })
-            ->join('journal_entries', 'journal_items.journal_entry_id', '=', 'journal_entries.id')
-            ->select(
-                'journal_items.*', 
-                'journal_entries.date as trx_date', 
-                'journal_entries.description as trx_desc', 
+        
+        // Kita gunakan JOIN langsung untuk performa lebih baik daripada whereHas
+        $query = JournalItem::join('journal_entries', 'journal_items.journal_entry_id', '=', 'journal_entries.id')
+            ->where('journal_items.account_id', $kasAccount->id)
+            ->whereDate('journal_entries.date', $filterDate);
+
+        // Filter Cabang (Jika ada)
+        if ($branchId && $branchId != -1) {
+            $query->where('journal_entries.branch_id', $branchId);
+        }
+
+        $mutasi = $query->select(
+                'journal_items.debit',
+                'journal_items.credit',
                 'journal_entries.reference_no as trx_ref',
+                'journal_entries.description as trx_desc',
                 'journal_entries.created_at as entry_created_at'
             )
-            ->orderBy('entry_created_at', 'asc') // Urutkan berdasarkan jam input
+            ->orderBy('journal_entries.created_at', 'asc') // Urut kronologis
             ->get();
 
         // 6. SUSUN DATA (Running Balance)
+        // Proses ini ringan karena dilakukan di RAM hanya untuk data hari ini (bukan ribuan data sejarah)
         $data = [];
         $currentBalance = $saldoAwal;
 
@@ -142,7 +151,7 @@ class CashFlowController extends Controller
             $currentBalance += ($masuk - $keluar);
 
             $data[] = [
-                'time' => date('H:i', strtotime($item->entry_created_at)), // Ambil jam saja
+                'time' => date('H:i', strtotime($item->entry_created_at)),
                 'ref'  => $item->trx_ref,
                 'desc' => $item->trx_desc,
                 'in'   => $masuk,

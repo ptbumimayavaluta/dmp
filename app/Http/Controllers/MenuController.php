@@ -15,97 +15,87 @@ use App\Services\AccountingService;
 class MenuController extends Controller
 {
     /**
-     * 1. INDEX: MENAMPILKAN DATA NASABAH
+     * 1. INDEX: MENAMPILKAN DATA NASABAH (OPTIMIZED & SAFE DATE)
      */
     public function nasabah(Request $request)
     {
         $user = Auth::user();
         
-        // Setup Filter
-        $startDate  = $request->input('start_date', date('Y-m-d'));
+        // --- 1. SETUP TANGGAL DEFAULT (Agar tidak pernah load 1 juta data) ---
+        // Default Start: Tanggal 1 Bulan Ini
+        // Default End: Hari Ini
+        $startDate  = $request->input('start_date', date('Y-m-01'));
         $endDate    = $request->input('end_date', date('Y-m-d'));
+        
         $search     = $request->input('search');
         $sort       = $request->input('sort', 'latest'); 
         $branchId   = $request->input('branch_id');
         $userId     = $request->input('user_id');
 
-        // Query Utama
+        // Query Utama (Eager Loading untuk performa)
         $query = Transaction::query()
             ->with(['branch:id,name', 'user:id,name']) 
             ->select(
                 'id', 'transaction_code', 'branch_id', 'user_id', 'created_at',
                 'no_nota', 'type', 'currency', 'amount_foreign', 'rate', 'total_idr',
                 'payment_method', 'bank_account_id',
-                
-                // --- [PERBAIKAN DISINI] ---
-                // Menambahkan kolom Tipe & Pengurus agar terbaca di View
-                'customer_type',          // <--- WAJIB ADA
-                'representative_name',    // <--- WAJIB ADA (PIC)
-                'representative_id_type', 
-                'representative_id_no',   
-                
-                // Data Nasabah Lama
+                'customer_type', 'representative_name', 'representative_id_type', 'representative_id_no',   
                 'customer_name', 'customer_gender', 'customer_dob', 
                 'customer_identity_no', 'customer_id_type', 
                 'customer_address', 'customer_country', 'customer_job',
                 'source_of_funds', 'transaction_purpose'
             );
 
-        // Filter Role
+        // --- 2. FILTER WAJIB (TANGGAL) ---
+        // Kita HAPUS logika "if has filter_submit". 
+        // Sekarang query SELALU dibatasi tanggal agar memori aman.
+        $query->whereDate('created_at', '>=', $startDate)
+              ->whereDate('created_at', '<=', $endDate);
+
+        // --- 3. FILTER ROLE ---
         if ($user->role === 'owner') {
             $query->when($branchId, fn($q) => $q->where('branch_id', $branchId));
             $query->when($userId, fn($q) => $q->where('user_id', $userId));
         } elseif ($user->role === 'admin') {
              $query->when($branchId, fn($q) => $q->where('branch_id', $branchId));
         } else {
-            // 1. Ambil semua ID Cabang yang dimiliki Kasir ini
             $myBranchIds = $user->branches->pluck('id')->toArray();
-
-            // 2. Cek apakah ada cabang yang sedang aktif di SESSION (Lagi kerja dimana?)
             $activeBranchId = session('branch_id');
 
-            // 3. Terapkan Filter
             if ($activeBranchId && in_array($activeBranchId, $myBranchIds)) {
-                // Prioritas 1: Tampilkan data cabang tempat dia sedang login/kerja sekarang
                 $query->where('branch_id', $activeBranchId);
             } else {
-                // Prioritas 2: Jika tidak ada sesi aktif, tampilkan SEMUA cabang miliknya
                 $query->whereIn('branch_id', $myBranchIds);
             }
         }
 
-        // Filter Tanggal
-        if ($request->has('filter_submit') || $request->has('export')) {
-            $query->whereDate('created_at', '>=', $startDate)
-                  ->whereDate('created_at', '<=', $endDate);
-        } else {
-            $query->whereDate('created_at', date('Y-m-d'));
-        }
-
-        // Filter Search
+        // --- 4. FILTER PENCARIAN ---
         $query->when($search, function($q) use ($search) {
             $q->where(function($sub) use ($search) {
                 $sub->where('customer_name', 'LIKE', "%{$search}%")
                     ->orWhere('customer_identity_no', 'LIKE', "%{$search}%")
                     ->orWhere('no_nota', 'LIKE', "%{$search}%")
-                    ->orWhere('representative_name', 'LIKE', "%{$search}%"); // Tambah cari nama PIC
+                    ->orWhere('representative_name', 'LIKE', "%{$search}%");
             });
         });
 
-        // Sortir
+        // --- 5. SORTIR ---
         if ($sort == 'oldest') {
             $query->orderBy('created_at', 'asc');
         } else {
             $query->orderBy('created_at', 'desc');
         }
 
-        // === EXPORT POINT ===
+        // --- 6. EXPORT (JIKA DIPINTA) ---
         if ($request->has('export')) {
+            // Kita kirim query yang SUDAH DIFILTER TANGGAL ke fungsi export
             return $this->processExport($query, $request->export);
         }
 
-        // Paginasi View
+        // --- 7. PAGINASI (LIMIT DATA TAMPIL) ---
+        // paginate(20) memastikan hanya 20 baris yang diambil ke RAM untuk ditampilkan
         $transactions = $query->paginate(20)->withQueryString();
+        
         $branches = Branch::select('id', 'name')->get();
         $activeCashiers = [];
         if ($user->role === 'owner' || $user->role === 'admin') {
@@ -144,9 +134,8 @@ class MenuController extends Controller
 
         $trx = Transaction::findOrFail($id);
         
-        // Validasi
         $rules = [
-            'created_at'    => 'required|date', // <--- Validasi Tanggal Wajib Ada
+            'created_at'    => 'required|date',
             'no_nota'       => 'required|string', 
             'customer_name' => 'required|string',
             'amount_foreign'=> 'required|numeric|min:0',
@@ -154,10 +143,8 @@ class MenuController extends Controller
             'currency'      => 'required|exists:currencies,code',
             'customer_type' => 'required|in:INDIVIDUAL,CORPORATE',
             'customer_dob'  => 'nullable|date',
-
         ];
 
-        // Validasi Korporasi
         if ($request->customer_type == 'CORPORATE') {
             $rules['representative_name'] = 'required|string';
             $rules['representative_id_no'] = 'required|string';
@@ -169,23 +156,17 @@ class MenuController extends Controller
         try {
             $newTotalIDR = $request->amount_foreign * $request->rate;
 
-            // 1. UPDATE DATA BIASA (Pakai fill agar rapi)
             $trx->fill([
                 'no_nota'             => strtoupper($request->no_nota),
-                
-                // Data Utama & Tipe
                 'customer_type'       => $request->customer_type, 
                 'customer_name'       => strtoupper($request->customer_name),
                 'customer_identity_no'=> strtoupper($request->customer_identity_no),
                 'customer_id_type'    => strtoupper($request->customer_id_type),
                 'customer_gender'     => $request->customer_type == 'INDIVIDUAL' ? $request->customer_gender : null,
                 'customer_dob'        => $request->customer_dob,
-                
-                // Data PIC (Pengurus)
                 'representative_name'    => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_name) : null,
                 'representative_id_type' => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_id_type) : null,
                 'representative_id_no'   => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_id_no) : null,
-
                 'customer_address'    => strtoupper($request->customer_address),
                 'customer_country'    => strtoupper($request->customer_country),
                 'customer_job'        => strtoupper($request->customer_job),
@@ -200,14 +181,9 @@ class MenuController extends Controller
                 'type'                => $request->type
             ]);
 
-            // 2. PAKSA UPDATE TANGGAL (KUNCI RAHASIANYA DISINI)
-            // Kita set manual properti created_at agar tidak diblokir oleh Laravel
             $trx->created_at = $request->created_at;
-
-            // 3. SIMPAN KE DATABASE
             $trx->save();
 
-            // Reset Jurnal Akuntansi dengan Data & Tanggal Baru
             AccountingService::deleteTransactionJournal($trx->transaction_code);
             AccountingService::recordTransaction($trx);
 
@@ -235,13 +211,15 @@ class MenuController extends Controller
     }
 
     /**
-     * 5. EXPORT (CSV LENGKAP)
+     * 5. EXPORT (CSV LENGKAP) - [MEMORY SAFE MODE]
+     * Menggunakan cursor() agar bisa export jutaan data tanpa RAM meledak.
      */
     private function processExport($query, $type)
     {
-        $data = $query->orderBy('created_at', 'desc')->get();
-
+        // PDF tetap dibatasi, karena rendering view PDF itu berat di memori
         if ($type == 'pdf') {
+            // LIMIT PDF MAX 500 Data agar tidak time out
+            $data = $query->orderBy('created_at', 'desc')->limit(500)->get(); 
             return view('admin.customers.print_nasabah', compact('data'));
         }
 
@@ -255,25 +233,27 @@ class MenuController extends Controller
                 "Expires" => "0"
             ];
 
-            // HEADER LENGKAP
             $columns = [
                 'Tanggal', 'Jam', 'No Nota', 'Tipe Nasabah', 'Nama Nasabah/Korporasi', 'Nama Pengurus (PIC)',
                 'Tipe ID', 'No ID', 'Gender', 'Tgl Lahir/Pendirian', 'Alamat', 'Pekerjaan', 'Negara', 
                 'Sumber Dana', 'Tujuan', 'Tipe', 'Valas', 'Jumlah', 'Rate', 'Total IDR', 'Kasir'
             ];
 
-            $callback = function() use($data, $columns) {
+            // Streaming Data (Cursor)
+            $callback = function() use($query, $columns) {
                 $file = fopen('php://output', 'w');
                 fputcsv($file, $columns);
 
-                foreach ($data as $row) {
+                // Cursor mengambil data satu per satu dari Database
+                // Tidak ada penumpukan di RAM server (Hemat Memori)
+                foreach ($query->orderBy('created_at', 'desc')->cursor() as $row) {
                     fputcsv($file, [
                         $row->created_at->format('d/m/Y'),
                         $row->created_at->format('H:i'),
                         $row->no_nota,
-                        $row->customer_type == 'CORPORATE' ? 'KORPORASI' : 'PERORANGAN', // Tipe
+                        $row->customer_type == 'CORPORATE' ? 'KORPORASI' : 'PERORANGAN',
                         $row->customer_name,
-                        $row->representative_name ?? '-', // PIC
+                        $row->representative_name ?? '-',
                         $row->customer_id_type,
                         "'".$row->customer_identity_no,
                         $row->customer_gender,
@@ -306,6 +286,7 @@ class MenuController extends Controller
         $month = $request->input('month', date('m')); 
         $year = $request->input('year', date('Y'));
         
+        // Optimasi Aggregat SQL
         $kycData = Transaction::select(
                         'customer_name', 'customer_identity_no', 'customer_country', 
                         'customer_address', 'customer_job',
@@ -334,17 +315,14 @@ class MenuController extends Controller
     }
 
     /**
-     * 7. PRINT STRUK ULANG (THERMAL) - [BARU]
+     * 7. PRINT STRUK ULANG (THERMAL)
      */
     public function printStruk($id)
     {
-        // Hanya Owner dan Admin yang boleh reprint dari menu ini
         if (!in_array(auth()->user()->role, ['owner', 'admin'])) {
             abort(403);
         }
-
         $transaction = Transaction::with(['branch', 'user'])->findOrFail($id);
-        
         return view('admin.customers.print_struk', compact('transaction'));
     }
 }

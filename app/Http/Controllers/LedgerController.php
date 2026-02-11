@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\ChartOfAccount;
 use App\Services\LedgerService;
+use Carbon\Carbon;
 
 class LedgerController extends Controller
 {
@@ -17,10 +18,18 @@ class LedgerController extends Controller
 
     public function index(Request $request)
     {
-        // Filter Default
-        $startDate = $request->input('start_date', date('Y-m-01'));
-        $endDate   = $request->input('end_date', date('Y-m-d'));
+        // 1. Filter Default (Awal Bulan s/d Hari Ini)
+        $defaultStart = date('Y-m-01');
+        $defaultEnd   = date('Y-m-d');
+
+        $startDate = $request->input('start_date', $defaultStart);
+        $endDate   = $request->input('end_date', $defaultEnd);
         $accountId = $request->input('account_id');
+
+        // [VALIDASI] Pastikan End Date tidak sebelum Start Date
+        if ($endDate < $startDate) {
+            $endDate = $startDate;
+        }
 
         // Ambil Daftar Akun untuk Dropdown
         $accounts = ChartOfAccount::orderBy('code', 'asc')->get();
@@ -32,6 +41,8 @@ class LedgerController extends Controller
             $selectedAccount = $accounts->where('id', $accountId)->first();
             
             if ($selectedAccount) {
+                // [PENGAMAN] Cek Logic Service
+                // Pastikan Service Anda menangani pagination atau chunking jika data > 1000
                 $ledgerData = $this->ledgerService->getAccountLedger($accountId, $startDate, $endDate);
             }
         }
