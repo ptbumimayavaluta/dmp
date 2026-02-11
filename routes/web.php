@@ -193,7 +193,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/cashier/open-shift', [CashierController::class, 'storeShift'])->name('cashier.shift.store');  
 
         Route::prefix('transaction')->group(function() {
-            Route::get('/', [TransactionController::class, 'index'])->name('transaction.index'); 
+            Route::get('/', [TransactionController::class, 'index'])->name('transaction.index');
+            Route::get('/search-customers', [TransactionController::class, 'searchCustomers'])->name('transaction.search.customers'); 
             Route::post('/store', [TransactionController::class, 'store'])->name('transaction.store');
             Route::post('/end-shift', [TransactionController::class, 'endShift'])->name('transaction.endShift'); 
             Route::delete('/{id}', [TransactionController::class, 'destroy'])->name('transaction.destroy'); 

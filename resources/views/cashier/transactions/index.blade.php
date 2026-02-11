@@ -287,7 +287,7 @@
                 <h3 class="font-bold text-gray-700 text-sm uppercase tracking-wide">Data Nasabah (KYC)</h3>
             </div>
 
-            {{-- ALPINE JS LOGIC: Auto-Fill Lengkap --}}
+            {{-- ALPINE JS LOGIC: Auto-Fill Lengkap (UPDATED AJAX) --}}
             <div class="p-0" x-data="{ custType: 'INDIVIDUAL', ...customerAutocomplete() }">
                 
                 <table class="w-full text-sm text-left border-collapse">
@@ -316,7 +316,6 @@
                             No. Nota
                         </td>
                         <td class="p-3">
-                            {{-- PERUBAHAN DISINI: oninput uppercase & class uppercase --}}
                             <input type="text" name="no_nota" 
                                 value="{{ old('no_nota') }}" 
                                 oninput="this.value = this.value.toUpperCase()"
@@ -326,15 +325,20 @@
                         </td>
                     </tr>
 
-                    {{-- BARIS 3: NAMA NASABAH (AUTOCOMPLETE) --}}
+                    {{-- BARIS 3: NAMA NASABAH (AUTOCOMPLETE AJAX) --}}
                     <tr class="border-b border-gray-200">
                         <td class="bg-gray-100 p-3 font-bold text-gray-600 uppercase text-xs border-r border-gray-200">
                             <span x-text="custType == 'INDIVIDUAL' ? 'Nama Lengkap' : 'Nama Perusahaan'"></span> <span class="text-red-500">*</span>
                         </td>
                         <td class="p-3 relative">
-                            <input type="text" name="customer_name" x-model="search" @input="filterCustomers()" @click.away="open = false" autocomplete="off" 
-                                class="w-full border-gray-300 rounded p-1.5 text-xs font-bold uppercase focus:ring-primary focus:border-primary" 
-                                placeholder="KETIK NAMA UNTUK CARI..." required>
+                            {{-- Input Pencarian --}}
+                            <input type="text" name="customer_name" 
+                                   x-model="search" 
+                                   @input.debounce.300ms="fetchCustomers()" 
+                                   @click.away="open = false" 
+                                   autocomplete="off" 
+                                   class="w-full border-gray-300 rounded p-1.5 text-xs font-bold uppercase focus:ring-primary focus:border-primary" 
+                                   placeholder="KETIK NAMA UNTUK CARI..." required>
                             
                             {{-- Dropdown Autocomplete --}}
                             <div x-show="open && filteredList.length > 0" class="absolute z-50 bg-white w-full max-w-lg border border-gray-200 rounded shadow-xl mt-1 max-h-40 overflow-y-auto" style="display: none;">
@@ -409,7 +413,6 @@
                                 {{-- Tanggal Lahir (OPSIONAL) --}}
                                 <div class="flex items-center gap-2">
                                     <span class="text-[10px] font-bold text-gray-400 uppercase whitespace-nowrap" x-text="custType == 'INDIVIDUAL' ? 'Tgl Lahir (Opsional):' : 'Tgl Berdiri (Opsional):'"></span>
-                                    {{-- PERUBAHAN: Atribut 'required' SUDAHDIHAPUS di bawah ini --}}
                                     <input type="date" name="customer_dob" x-model="formData.dob" class="border-gray-300 rounded p-1 text-xs font-bold uppercase focus:ring-primary focus:border-primary w-full text-gray-600">
                                 </div>
                             </div>
@@ -560,7 +563,6 @@
                             <td class="p-2 align-top">
                                 <input type="text" inputmode="numeric" name="items[0][amount_foreign]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs font-bold focus:border-primary focus:ring-primary outline-none h-8" onkeyup="formatNumber(this)" required>
                             </td>
-                            {{-- [UPDATE FIXED] INPUT RATE -> TYPE NUMBER, STEP ANY --}}
                             <td class="p-2 align-top">
                                 <input type="number" step="any" name="items[0][rate]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs focus:border-primary focus:ring-primary outline-none h-8" oninput="calculateRow(this)" required>
                             </td>
@@ -662,12 +664,11 @@
             return parseFloat(str.replace(/\./g, '').replace(/,/g, '.')) || 0;
         }
 
-        // --- UPDATED AUTOCOMPLETE LOGIC ---
+        // --- [BARU] AUTOCOMPLETE LOGIC WITH AJAX FETCH ---
         function customerAutocomplete() {
             return {
                 search: '',
                 open: false,
-                customers: {!! json_encode($existingCustomers ?? []) !!}, 
                 filteredList: [],
                 formData: {
                     type: 'KTP', identity: '', address: '', job: '', country: '',
@@ -675,13 +676,22 @@
                     pic_name: '', pic_id_type: 'KTP', pic_id_no: '', // PIC
                     source: '', purpose: '' // APU-PPT
                 },
-                filterCustomers() {
-                    if (!this.search) { this.open = false; return; }
-                    this.filteredList = this.customers.filter(c => {
-                        const s = this.search.toLowerCase();
-                        return (c.customer_name?.toLowerCase().includes(s)) || (c.customer_identity_no?.includes(s));
-                    }).slice(0, 5); 
-                    this.open = true;
+                // Fungsi Fetch API ke Server
+                async fetchCustomers() {
+                    if (this.search.length < 2) { 
+                        this.open = false; 
+                        return; 
+                    }
+                    
+                    try {
+                        let response = await fetch(`{{ route('transaction.search.customers') }}?q=${this.search}`);
+                        let data = await response.json();
+                        
+                        this.filteredList = data;
+                        this.open = data.length > 0;
+                    } catch (error) {
+                        console.error('Gagal mengambil data:', error);
+                    }
                 },
                 selectCustomer(c) {
                     // Update Search Box & Tipe Nasabah
@@ -739,7 +749,6 @@
                 <td class="p-2 align-top">
                     <input type="text" inputmode="numeric" name="items[${rowCount}][amount_foreign]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs font-bold focus:border-primary focus:ring-primary outline-none h-9" onkeyup="formatNumber(this)" required>
                 </td>
-                {{-- [UPDATE FIXED] INPUT RATE BARIS BARU -> TYPE NUMBER, STEP ANY --}}
                 <td class="p-2 align-top">
                     <input type="number" step="any" name="items[${rowCount}][rate]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs focus:border-primary focus:ring-primary outline-none h-9" oninput="calculateRow(this)" required>
                 </td>
@@ -768,10 +777,7 @@
 
         function calculateRow(element) {
             const row = element.closest('tr');
-            // Amount tetap pakai parseNumber (untuk handle ribuan)
             let amount = parseNumber(row.querySelector('input[name*="[amount_foreign]"]').value);
-            
-            // [UPDATE FIXED] Rate langsung ambil value (karena type number)
             let rateInput = row.querySelector('input[name*="[rate]"]');
             let rate = parseFloat(rateInput.value) || 0;
             
@@ -784,11 +790,8 @@
             let grandTotal = 0;
             document.querySelectorAll('#tableBody tr').forEach(row => {
                 let amount = parseNumber(row.querySelector('input[name*="[amount_foreign]"]').value);
-                
-                // [UPDATE FIXED] Rate langsung ambil value
                 let rateInput = row.querySelector('input[name*="[rate]"]');
                 let rate = parseFloat(rateInput.value) || 0;
-                
                 grandTotal += (amount * rate);
             });
             document.getElementById('grandTotal').innerText = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(grandTotal);
@@ -796,7 +799,6 @@
 
         document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('transactionForm').addEventListener('submit', function(e) {
-                // [UPDATE FIXED] HANYA Amount Foreign yang perlu diparse ulang, Rate biarkan raw number
                 let inputs = this.querySelectorAll('input[name*="amount_foreign"]');
                 inputs.forEach(input => {
                     input.value = parseNumber(input.value); 
