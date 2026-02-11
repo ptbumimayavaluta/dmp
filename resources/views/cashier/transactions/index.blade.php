@@ -124,7 +124,8 @@
         @if($printNota && $trxHeader)
         <div style="padding: 10px;">
             <div class="receipt-header">
-                <h1 class="receipt-title">{{ $trxHeader->branch->name ?? 'MONEY CHANGER' }}</h1>
+                <h1 class="receipt-title">PT. DINAR MITRA PRATAMA</h1>
+                <h3 class="receipt-title">{{ $trxHeader->branch->name ?? 'MONEY CHANGER' }}</h3>
                 <p>{{ $trxHeader->branch->address ?? 'Alamat Cabang' }}</p>
             </div>
             <div class="receipt-info">
