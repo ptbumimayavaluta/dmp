@@ -283,35 +283,64 @@ class MenuController extends Controller
      */
     public function kyc(Request $request) 
     {
-        $month = $request->input('month', date('m')); 
-        $year = $request->input('year', date('Y'));
-        
-        // Optimasi Aggregat SQL
-        $kycData = Transaction::select(
+        $user = Auth::user();
+
+        // 1. Ambil Input Tanggal (Default Hari Ini) & Cabang
+        $date = $request->input('date', date('Y-m-d'));
+        $branchId = $request->input('branch_id');
+
+        // 2. Siapkan Data Cabang untuk Dropdown
+        $branches = [];
+        if ($user->role === 'owner' || $user->role === 'admin') {
+            $branches = Branch::all();
+        }
+
+        // 3. Query Aggregat (Kelompokkan by Nasabah)
+        $query = Transaction::select(
                         'customer_name', 'customer_identity_no', 'customer_country', 
                         'customer_address', 'customer_job',
                         DB::raw('COUNT(*) as freq'), 
                         DB::raw('SUM(total_idr) as total_volume')
                     )
-                    ->whereMonth('created_at', $month)
-                    ->whereYear('created_at', $year)
-                    ->whereNotNull('customer_name')
-                    ->groupBy('customer_name', 'customer_identity_no', 'customer_country', 'customer_address', 'customer_job')
+                    ->whereDate('created_at', $date) // Filter Harian
+                    ->whereNotNull('customer_name');
+
+        // 4. Filter Cabang (Sesuai Role)
+        if ($user->role === 'owner' || $user->role === 'admin') {
+            // Jika Owner/Admin pilih cabang, filter. Jika tidak, ambil semua.
+            if ($branchId) {
+                $query->where('branch_id', $branchId);
+            }
+        } else {
+            // Kasir/Staff HANYA bisa melihat cabang mereka sendiri
+            $myBranchIds = $user->branches->pluck('id')->toArray();
+            $query->whereIn('branch_id', $myBranchIds);
+        }
+
+        // 5. Eksekusi Query
+        $kycData = $query->groupBy('customer_name', 'customer_identity_no', 'customer_country', 'customer_address', 'customer_job')
                     ->orderByDesc('total_volume') 
                     ->get();
 
+        // 6. Analisis Risiko (Threshold Harian)
         $kycData->map(function ($row) {
             $riskLevel = 'LOW'; $riskColor = 'green'; $action = 'Wajar';
-            if ($row->total_volume >= 100000000 || $row->freq >= 10) {
-                $riskLevel = 'HIGH'; $riskColor = 'red'; $action = 'Lapor LTKT';
-            } elseif ($row->total_volume >= 50000000 || $row->freq >= 5) {
-                $riskLevel = 'MEDIUM'; $riskColor = 'yellow'; $action = 'Pantau';
+            
+            // Logika Risiko (Bisa disesuaikan kebijakannya)
+            // Misal: Transaksi > 100 Juta per HARI = HIGH RISK
+            if ($row->total_volume >= 100000000 || $row->freq >= 5) {
+                $riskLevel = 'HIGH'; $riskColor = 'red'; $action = 'Wajib Lapor LTKT';
+            } elseif ($row->total_volume >= 50000000 || $row->freq >= 3) {
+                $riskLevel = 'MEDIUM'; $riskColor = 'yellow'; $action = 'Pantau Dokumen';
             }
-            $row->risk_level = $riskLevel; $row->risk_color = $riskColor; $row->action = $action;
+            
+            $row->risk_level = $riskLevel; 
+            $row->risk_color = $riskColor; 
+            $row->action = $action;
             return $row;
         });
 
-        return view('admin.customers.kyc', compact('month', 'year', 'kycData'));
+        return view('admin.customers.kyc', compact('date', 'branchId', 'branches', 'kycData'));
     }
 
     /**
@@ -319,9 +348,11 @@ class MenuController extends Controller
      */
     public function printStruk($id)
     {
-        if (!in_array(auth()->user()->role, ['owner', 'admin'])) {
+        // PERBAIKAN: Tambahkan 'cashier' disini
+        if (!in_array(auth()->user()->role, ['owner', 'admin', 'cashier'])) {
             abort(403);
         }
+        
         $transaction = Transaction::with(['branch', 'user'])->findOrFail($id);
         return view('admin.customers.print_struk', compact('transaction'));
     }

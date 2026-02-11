@@ -183,7 +183,7 @@
                         Filter
                     </button>
                     <button type="button" onclick="window.print()" class="bg-primary hover:opacity-90 text-white px-4 py-2 rounded-lg h-10 font-bold text-sm shadow-md flex items-center gap-2 transition">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2-2v4h10z"></path></svg>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                         Cetak PDF
                     </button>
                 </div>
@@ -268,28 +268,29 @@
                             
                             @forelse($history as $item)
                                 @php 
-                                    $runningBalance = $runningBalance + $item['debit'] - $item['credit'];
+                                    // [PERBAIKAN] Ubah Array Access $item['...'] menjadi Object Access $item->...
+                                    $runningBalance = $runningBalance + $item->debit - $item->credit;
                                 @endphp
                                 <tr class="hover:bg-gray-50 transition duration-150">
                                     <td class="px-6 py-3 text-center font-mono text-xs text-gray-500">
-                                        {{ \Carbon\Carbon::parse($item['date'])->format('d/m/Y') }}
-                                        <div class="text-[9px] text-gray-400 no-print">{{ \Carbon\Carbon::parse($item['created_at'])->format('H:i') }}</div>
+                                        {{ \Carbon\Carbon::parse($item->date)->format('d/m/Y') }}
+                                        <div class="text-[9px] text-gray-400 no-print">{{ \Carbon\Carbon::parse($item->created_at)->format('H:i') }}</div>
                                     </td>
                                     <td class="px-6 py-3">
-                                        <div class="font-bold text-gray-700 text-xs">{{ $item['description'] }}</div>
-                                        <div class="text-[10px] text-gray-400 uppercase tracking-wider mt-0.5">Ref: {{ $item['source'] }}</div>
+                                        <div class="font-bold text-gray-700 text-xs">{{ $item->description }}</div>
+                                        <div class="text-[10px] text-gray-400 uppercase tracking-wider mt-0.5">Ref: {{ $item->source }}</div>
                                     </td>
                                     <td class="px-6 py-3 text-center">
                                         <span class="px-2 py-1 rounded text-[10px] font-bold border 
-                                            {{ $item['debit'] > 0 ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200' }}">
-                                            {{ $item['type_label'] }}
+                                            {{ $item->debit > 0 ? 'bg-green-50 text-green-700 border-green-200' : 'bg-red-50 text-red-700 border-red-200' }}">
+                                            {{ $item->type_label }}
                                         </span>
                                     </td>
                                     <td class="px-6 py-3 text-right font-mono text-green-600 font-bold text-xs">
-                                        {{ $item['debit'] > 0 ? number_format($item['debit']) : '-' }}
+                                        {{ $item->debit > 0 ? number_format($item->debit) : '-' }}
                                     </td>
                                     <td class="px-6 py-3 text-right font-mono text-red-600 font-bold text-xs">
-                                        {{ $item['credit'] > 0 ? number_format($item['credit']) : '-' }}
+                                        {{ $item->credit > 0 ? number_format($item->credit) : '-' }}
                                     </td>
                                     <td class="px-6 py-3 text-right font-mono font-bold text-primary bg-blue-50/30 text-xs">
                                         Rp {{ number_format($runningBalance) }}
@@ -297,8 +298,8 @@
                                     
                                     {{-- KOLOM AKSI (LOGIKA HAPUS) --}}
                                     <td class="px-6 py-3 text-center no-print">
-                                        @if(isset($item['source']) && $item['source'] == 'INTERNAL')
-                                            <form action="{{ route('internal-mutation.destroy', $item['id']) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus mutasi ini? Jurnal juga akan terhapus.');">
+                                        @if(isset($item->source) && $item->source == 'INTERNAL')
+                                            <form action="{{ route('internal-mutation.destroy', $item->id) }}" method="POST" onsubmit="return confirm('Yakin ingin menghapus mutasi ini? Jurnal juga akan terhapus.');">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="text-red-500 hover:text-red-700 p-1 bg-red-50 hover:bg-red-100 rounded" title="Hapus Mutasi">
