@@ -60,7 +60,6 @@ class TransactionController extends Controller
         // -----------------------------------------------------------------------
 
         // 3. Ambil Histori Transaksi Hari Ini
-        // [UPDATE] Menggunakan orderBy ID DESC agar nota yang baru diinput (meski backdate) tampil paling atas
         $todayTransactions = Transaction::select(
                 'id', 'shift_id', 'branch_id', 'no_nota', 'transaction_code', 
                 'customer_name', 'customer_country', 'customer_address', 
@@ -74,23 +73,49 @@ class TransactionController extends Controller
             ->orderBy('id', 'desc') 
             ->get();
 
-        // 4. Data Pelanggan Lama (Autocomplete Lengkap)
-        $existingCustomers = Transaction::select(
-                        'customer_name', 'customer_identity_no', 'customer_id_type', 
-                        'customer_address', 'customer_job', 'customer_country',
-                        'customer_type', 'customer_gender', 'customer_dob', // Data Pribadi
-                        'representative_name', 'representative_id_type', 'representative_id_no', // Data PIC
-                        'source_of_funds', 'transaction_purpose' // Data APU-PPT
-                    )
-                    ->whereNotNull('customer_identity_no')
-                    ->orderBy('created_at', 'desc') 
-                    ->get()
-                    ->unique('customer_identity_no')
-                    ->values(); 
+        // 4. Data Pelanggan Lama (OPTIMASI MEMORI & TIME OUT)
+        // DULU: Memuat semua data (bikin berat & crash).
+        // SEKARANG: Dikosongkan di awal load. Pencarian dilakukan via AJAX ke method 'searchCustomers'.
+        $existingCustomers = []; 
 
         $sessionData = session()->all(); 
 
         return view('cashier.transactions.index', compact('currencies', 'sessionData', 'todayTransactions', 'existingCustomers', 'bankAccounts'));
+    }
+
+    /**
+     * [BARU] API Pencarian Nasabah (AJAX)
+     * Menggantikan beban loading di awal. Dipanggil saat mengetik nama.
+     */
+    public function searchCustomers(Request $request)
+    {
+        $keyword = $request->input('q');
+
+        if (strlen($keyword) < 2) {
+            return response()->json([]);
+        }
+
+        // Optimasi Query: Ambil hanya yang cocok, limit 20 hasil, urutkan dari yang terbaru
+        $customers = Transaction::select(
+                        'customer_name', 'customer_identity_no', 'customer_id_type', 
+                        'customer_address', 'customer_job', 'customer_country',
+                        'customer_type', 'customer_gender', 'customer_dob',
+                        'representative_name', 'representative_id_type', 'representative_id_no',
+                        'source_of_funds', 'transaction_purpose'
+                    )
+                    ->whereNotNull('customer_identity_no')
+                    ->where(function($q) use ($keyword) {
+                        $q->where('customer_name', 'LIKE', "%{$keyword}%")
+                          ->orWhere('customer_identity_no', 'LIKE', "%{$keyword}%");
+                    })
+                    ->orderBy('created_at', 'desc') // Utamakan data pelanggan terbaru
+                    ->limit(20) // Batasi hasil agar ringan (Solusi Time Out)
+                    ->get()
+                    // Filter unik tetap dilakukan di PHP untuk hasil yang sudah dilimit (sangat ringan)
+                    ->unique('customer_identity_no')
+                    ->values();
+
+        return response()->json($customers);
     }
 
     /**
@@ -151,7 +176,6 @@ class TransactionController extends Controller
         $noNota = $request->no_nota ? strtoupper($request->no_nota) : 'INV-' . strtoupper(Str::random(6));
 
         // [FIX TANGGAL & JAM] 
-        // Gabungkan Tanggal Inputan + Jam Sekarang (WITA)
         $customDate = $request->transaction_date 
             ? $request->transaction_date . ' ' . date('H:i:s') 
             : date('Y-m-d H:i:s');
@@ -198,7 +222,7 @@ class TransactionController extends Controller
                     'transaction_code' => $trxCode,
                     'branch_id' => $branchId, 
                     'user_id' => $userId,
-                    'shift_id' => $shiftId,   // <--- Menggunakan Shift ID Aktif (Bukan Session lama)
+                    'shift_id' => $shiftId,   
                     'type' => $item['type'],
                     'currency' => strtoupper($item['currency_code']), 
                     'amount_foreign' => $item['amount_foreign'],
@@ -230,7 +254,6 @@ class TransactionController extends Controller
                 ]);
 
                 // [FIX FINAL] UPDATE TANGGAL SECARA PAKSA (HARD UPDATE)
-                // Ini memastikan tanggal Laporan Keuangan sesuai inputan Backdate
                 DB::table('transactions')
                     ->where('id', $transaction->id)
                     ->update(['created_at' => $customDate]);
