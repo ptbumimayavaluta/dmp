@@ -5,19 +5,30 @@
     {{-- STYLE KHUSUS NOTA (PRINT) --}}
     {{-- ================================================================= --}}
     <style>
+        /* Sembunyikan tampilan print saat mode web biasa */
         #receipt-area { display: none; }
 
         @media print {
-            /* Sembunyikan elemen web biasa */
+            /* 1. RESET GLOBAL: Hapus elemen web, Tampilkan struk */
+            body {
+                margin: 0;      /* Serahkan urusan margin ke settingan Printer */
+                padding: 0;
+            }
+
             body * { visibility: hidden; height: 0; overflow: hidden; }
             
-            /* Tampilkan Area Nota */
+            /* 2. SETTING KERTAS: Auto (Ikut Driver) & Lebar Penuh */
+            @page { 
+                size: auto;   
+                margin: 0; /* PENTING: Set 0 agar tidak konflik dengan Driver Printer */
+            }
+
+            /* 3. PENGATURAN AREA STRUK */
             #receipt-area, #receipt-area * { 
                 visibility: visible; 
                 height: auto;
-                /* PAKSA HURUF BIASA (TIDAK BOLD) */
-                font-weight: normal !important; 
                 color: black !important;
+                font-weight: normal !important; 
             }
 
             #receipt-area {
@@ -25,84 +36,83 @@
                 position: absolute; 
                 left: 0; 
                 top: 0;
+                width: 100%; 
                 
-                /* --- SETTINGAN BARU: AUTO ADJUST --- */
-                width: 100%;      /* Memenuhi lebar kertas apa saja (A4/Struk) */
-                max-width: none;  /* HAPUS batasan lebar */
-                margin: 0;        /* Reset margin */
-                padding: 0;       /* Reset padding */
-                
-                font-family: 'Courier New', Courier, monospace; /* Font mesin ketik agar rapi */
-                font-size: 12px;  /* Ukuran font standar */
-                line-height: 1.2;
+                padding-top: 15px;
+                padding-right: 5px; 
+
+                font-family: 'Courier New', Courier, monospace; 
+                font-size: 9pt;  
+                line-height: 1.1; 
             }
 
-            /* Settingan Kertas Printer */
-            @page { 
-                size: auto;   /* Ikuti ukuran kertas yang dipilih di Driver Printer */
-                margin: 5mm;  /* Beri jarak aman 5mm dari tepian kertas */
-            }
-            
-            /* CSS Helper untuk Print */
+            /* 4. HEADER & INFO */
             .receipt-header { 
                 text-align: center; 
-                margin-bottom: 15px; 
+                margin-bottom: 5px; 
                 border-bottom: 1px dashed #000; 
-                padding-bottom: 10px; 
+                padding-bottom: 5px; 
             }
             
             .receipt-title { 
-                font-size: 18px; /* Judul lebih besar sedikit */
+                font-size: 11pt;
                 margin: 0; 
-                font-weight: normal !important; 
                 text-transform: uppercase;
             }
-            
-            .receipt-info { margin-bottom: 10px; }
-            
-            .receipt-customer { 
-                border-bottom: 1px dashed #000; 
-                margin-bottom: 10px; 
-                padding-bottom: 10px; 
-            }
-            
+
+            .receipt-info { margin-bottom: 5px; }
+
+            /* 5. TABEL TRANSAKSI */
             .receipt-table { 
                 width: 100%; 
                 border-collapse: collapse; 
-                margin-bottom: 10px; 
+                margin-bottom: 5px; 
             }
             
-            /* Table Header & Cell */
             .receipt-table th { 
-                text-align: left; 
+                text-align: right; 
                 border-bottom: 1px dashed #000; 
-                padding: 5px 0;
-                font-weight: normal !important; 
+                border-top: 1px dashed #000;
+                padding: 3px 0;
+                font-size: 8pt;
             }
-            
+            .receipt-table th:first-child { text-align: left; }
+
             .receipt-table td { 
-                padding: 5px 0; 
+                padding: 1px 0; 
+                text-align: right;
                 vertical-align: top; 
-                font-weight: normal !important; 
             }
+            .receipt-table td:first-child { text-align: left; }
             
-            .text-right { text-align: right; }
-            
+            /* 6. TOTAL & FOOTER */
             .dashed-top { 
                 border-top: 1px dashed #000; 
-                padding-top: 10px; 
+                padding-top: 5px; 
                 margin-top: 5px;
+            }
+            
+            .sign-area {
+                margin-top: 15px; 
+                display: flex; 
+                justify-content: space-between; 
+                font-size: 8pt;
+            }
+            
+            .sign-box { text-align: center; width: 40%; }
+            
+            .sign-line {
+                border-top: 1px solid #000; 
+                width: 100%; 
+                margin: 25px auto 0 auto; 
             }
             
             .receipt-footer { 
                 text-align: center; 
-                margin-top: 20px; 
-                font-size: 10px; 
+                margin-top: 10px; 
+                font-size: 7pt; 
                 font-style: italic;
             }
-            
-            /* Matikan class bold bawaan tailwind saat print */
-            .font-bold { font-weight: normal !important; }
         }
     </style>
 
@@ -122,32 +132,74 @@
     {{-- AREA NOTA (HANYA MUNCUL SAAT PRINT) --}}
     <div id="receipt-area">
         @if($printNota && $trxHeader)
-        <div style="padding: 10px;">
+        <div style="padding: 0 2px;">
+            
+            {{-- HEADER CABANG --}}
             <div class="receipt-header">
                 <h1 class="receipt-title">PT. DINAR MITRA PRATAMA</h1>
-                <h3 class="receipt-title">{{ $trxHeader->branch->name ?? 'MONEY CHANGER' }}</h3>
-                <p>{{ $trxHeader->branch->address ?? 'Alamat Cabang' }}</p>
+                <div class="receipt-title">{{ $trxHeader->branch->name ?? 'MONEY CHANGER' }}</div>
+                <div style="font-size: 8pt;">{{ $trxHeader->branch->address ?? 'Alamat Cabang' }}</div>
             </div>
-            <div class="receipt-info">
-                <div>No. Nota : <strong>{{ $trxHeader->no_nota }}</strong></div>
-                <div>Date  : {{ $trxHeader->created_at->format('d/m/Y H:i') }}</div>
-                <div>Cashier    : {{ Auth::user()->name }}</div>
+
+            {{-- INFO NOTA --}}
+            <div class="receipt-info" style="display: flex; justify-content: space-between; border-bottom: 1px dashed #000; padding-bottom: 3px;">
+                <div>No: {{ $trxHeader->no_nota }}</div>
+                <div>{{ $trxHeader->created_at->format('d/m/Y H:i') }}</div>
             </div>
-            <div class="receipt-customer receipt-info">
-                <div>Name    : <strong>{{ $trxHeader->customer_name }}</strong></div>
-                <div>Address : {{ $trxHeader->customer_address }}</div>
-                <div>ID No.  : {{ $trxHeader->customer_id_type }} - {{ $trxHeader->customer_identity_no }}</div>
-                @if($trxHeader->customer_type == 'CORPORATE' && $trxHeader->representative_name)
-                    <div>PIC     : {{ $trxHeader->representative_name }}</div>
-                @endif
-                <div>Country : {{ $trxHeader->customer_country }}</div>
+
+            {{-- INFO NASABAH (LENGKAP TAPI RAPAT) --}}
+            <div class="receipt-info" style="margin-top: 5px;">
+                <table style="width: 100%;">
+                    <tr>
+                        <td width="15%">Name</td>
+                        <td width="2%">:</td>
+                        <td>{{ \Illuminate\Support\Str::limit($trxHeader->customer_name, 25) }}</td>
+                    </tr>
+                    <tr>
+                        <td>ID No</td>
+                        <td>:</td>
+                        <td>{{ $trxHeader->customer_identity_no }}</td>
+                    </tr>
+                    @if($trxHeader->customer_type == 'CORPORATE' && $trxHeader->representative_name)
+                    <tr>
+                        <td>PIC</td>
+                        <td>:</td>
+                        <td>{{ $trxHeader->representative_name }}</td>
+                    </tr>
+                    @endif
+                    <tr>
+                        <td>Addr</td>
+                        <td>:</td>
+                        <td>{{ \Illuminate\Support\Str::limit($trxHeader->customer_address, 30) }}</td>
+                    </tr>
+                    <tr>
+                        <td>Ctry</td>
+                        <td>:</td>
+                        <td>{{ $trxHeader->customer_country }}</td>
+                    </tr>
+                    
+                    {{-- TYPE TRANSAKSI (HEADER) --}}
+                    <tr>
+                        <td style="padding-top: 5px;">TYPE</td>
+                        <td style="padding-top: 5px;">:</td>
+                        <td style="padding-top: 5px;">
+                            {{-- UPPERCASE TANPA BOLD --}}
+                            <span style="text-transform: uppercase;">
+                                {{ $trxHeader->type == 'buy' ? 'PEMBELIAN (BUY)' : 'PENJUALAN (SELL)' }}
+                            </span>
+                        </td>
+                    </tr>
+                </table>
             </div>
+
+            {{-- TABEL 4 KOLOM (CURR | AMT | RATE | TOTAL) --}}
             <table class="receipt-table">
                 <thead>
                     <tr>
-                        <th style="width: 40%;">Currency</th>
-                        <th style="width: 25%; text-align:right;">Rate</th>
-                        <th style="width: 35%; text-align:right;">Total</th>
+                        <th style="width: 15%;">CURR</th>
+                        <th style="width: 25%;">AMOUNT</th>
+                        <th style="width: 25%;">RATE</th>
+                        <th style="width: 35%;">TOTAL</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -155,40 +207,44 @@
                     @foreach($lastTrxGroup as $item)
                     @php $grandTotal += $item->total_idr; @endphp
                     <tr>
-                        <td>
-                            <span class="font-bold">{{ $item->type == 'buy' ? 'BUY' : 'SELL' }}</span> {{ $item->currency }}<br>
-                            {{ number_format($item->amount_foreign, 2) }}
-                        </td>
-                        <td class="text-right">{{ number_format($item->rate) }}</td>
-                        <td class="text-right font-bold">{{ number_format($item->total_idr) }}</td>
+                        <td>{{ $item->currency }}</td>
+                        <td>{{ number_format($item->amount_foreign, 0) }}</td> 
+                        <td>{{ number_format($item->rate, 0) }}</td>
+                        <td>{{ number_format($item->total_idr, 0) }}</td>
                     </tr>
                     @endforeach
                 </tbody>
             </table>
+
+            {{-- TOTAL (TANPA BOLD) --}}
             <div class="dashed-top">
-                <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 14px;">
+                <div style="display: flex; justify-content: space-between; font-size: 11pt;">
                     <span>TOTAL IDR</span>
-                    <span>Rp {{ number_format($grandTotal) }}</span>
+                    <span>Rp {{ number_format($grandTotal, 0) }}</span>
+                </div>
+                <div style="font-size: 8pt; margin-top: 2px;">
+                    Metode: {{ $trxHeader->payment_method }}
                 </div>
             </div>
-            {{-- AREA TANDA TANGAN --}}
-            <div style="margin-top: 20px; display: flex; justify-content: space-between; font-size: 10px;">
-                <div style="text-align: center; width: 45%;">
-                    <div style="margin-bottom: 40px;">Customer</div> <div style="border-top: 1px solid #000; width: 90%; margin: 0 auto; padding-top: 2px;">
-                        {{ \Illuminate\Support\Str::limit($trxHeader->customer_name, 15) }}
-                    </div>
+
+            {{-- TANDA TANGAN --}}
+            <div class="sign-area">
+                <div class="sign-box">
+                    <div>Customer</div> 
+                    <div class="sign-line">{{ \Illuminate\Support\Str::limit($trxHeader->customer_name, 15) }}</div>
                 </div>
 
-                <div style="text-align: center; width: 45%;">
-                    <div style="margin-bottom: 40px;">CS / Cashier</div> <div style="border-top: 1px solid #000; width: 90%; margin: 0 auto; padding-top: 2px;">
-                        {{ Auth::user()->name }}
-                    </div>
+                <div class="sign-box">
+                    <div>Cashier</div> 
+                    <div class="sign-line">{{ Auth::user()->name }}</div>
                 </div>
             </div>
-            {{-- END AREA TANDA TANGAN --}}
+
+            {{-- FOOTER --}}
             <div class="receipt-footer">
-                <p>"Transaksi ini dilakukan dibawah Threshold / Equivalent USD 25.000"</p>
+                "Transaksi ini dilakukan dibawah Threshold / Equivalent USD 25.000"
             </div>
+
         </div>
         @endif
     </div>
@@ -281,14 +337,13 @@
         @csrf
         <input type="hidden" name="transaction_date" id="hiddenDate" value="{{ date('Y-m-d') }}">
         
-        {{-- CARD 1: DATA NASABAH (STEP 1) - TAMPILAN TABEL TEGAS --}}
+        {{-- CARD 1: DATA NASABAH (STEP 1) --}}
         <div class="bg-white rounded-lg shadow-sm border border-gray-200 mb-6 overflow-hidden">
             <div class="bg-gray-50 px-4 py-3 border-b border-gray-200 flex items-center gap-2">
                 <span class="bg-primary text-white text-[10px] font-bold px-2 py-0.5 rounded">STEP 1</span>
                 <h3 class="font-bold text-gray-700 text-sm uppercase tracking-wide">Data Nasabah (KYC)</h3>
             </div>
 
-            {{-- ALPINE JS LOGIC: Auto-Fill Lengkap (UPDATED AJAX) --}}
             <div class="p-0" x-data="{ custType: 'INDIVIDUAL', ...customerAutocomplete() }">
                 
                 <table class="w-full text-sm text-left border-collapse">
@@ -311,7 +366,7 @@
                         </td>
                     </tr>
 
-                    {{-- BARIS 2: NO NOTA (AUTO CAPITAL) --}}
+                    {{-- BARIS 2: NO NOTA --}}
                     <tr class="border-b border-gray-200">
                         <td class="bg-gray-100 p-3 font-bold text-gray-600 uppercase text-xs border-r border-gray-200">
                             No. Nota
@@ -326,7 +381,7 @@
                         </td>
                     </tr>
 
-                    {{-- BARIS 3: NAMA NASABAH (AUTOCOMPLETE AJAX) --}}
+                    {{-- BARIS 3: NAMA NASABAH --}}
                     <tr class="border-b border-gray-200">
                         <td class="bg-gray-100 p-3 font-bold text-gray-600 uppercase text-xs border-r border-gray-200">
                             <span x-text="custType == 'INDIVIDUAL' ? 'Nama Lengkap' : 'Nama Perusahaan'"></span> <span class="text-red-500">*</span>
@@ -358,7 +413,7 @@
                         </td>
                     </tr>
 
-                    {{-- BARIS 4: IDENTITAS (TIPE & NO) --}}
+                    {{-- BARIS 4: IDENTITAS --}}
                     <tr class="border-b border-gray-200">
                         <td class="bg-gray-100 p-3 font-bold text-gray-600 uppercase text-xs border-r border-gray-200">
                             Identitas (KTP/Pass) <span class="text-red-500">*</span>
@@ -451,7 +506,7 @@
                         </td>
                     </tr>
 
-                    {{-- BARIS 8: APU PPT (SUMBER DANA) --}}
+                    {{-- BARIS 8: APU PPT --}}
                     <tr class="border-b border-gray-200 bg-yellow-50/30">
                         <td class="bg-yellow-100/50 p-3 font-bold text-yellow-800 uppercase text-xs border-r border-yellow-200">
                             Data APU-PPT
@@ -531,12 +586,21 @@
                     Tambah Baris
                 </button>
             </div>
+            
+            {{-- [UPDATE] MASTER SWITCH TIPE TRANSAKSI --}}
+            <div class="px-4 py-3 bg-yellow-50 border-b border-yellow-100 flex items-center">
+                <label class="text-xs font-bold text-gray-500 uppercase mr-2">JENIS TRANSAKSI</label>
+                <select id="globalType" onchange="updateAllRowsType()" class="border-gray-300 rounded p-1.5 text-sm font-bold w-48 focus:ring-primary focus:border-primary">
+                    <option value="buy" selected>BELI</option>
+                    <option value="sell">JUAL</option>
+                </select>
+            </div>
 
             <div class="overflow-x-auto">
                 <table class="w-full text-sm text-left">
                     <thead class="bg-primary text-white font-semibold text-xs uppercase tracking-wide">
                         <tr>
-                            <th class="p-3 w-28">Tipe</th>
+                            {{-- [UPDATE] KOLOM TIPE DIHAPUS --}}
                             <th class="p-3">Currency</th>
                             <th class="p-3 text-right">Amount</th>
                             <th class="p-3 text-right">Rate</th>
@@ -546,29 +610,21 @@
                     </thead>
                     <tbody id="tableBody" class="divide-y divide-gray-100">
                         <tr class="bg-white group hover:bg-gray-50 transition">
-                            <td class="p-2 w-28 align-top">
-                                <div class="flex bg-gray-200 rounded p-1 relative w-full h-8">
-                                    <label class="flex-1 text-center cursor-pointer relative z-10">
-                                        <input type="radio" name="items[0][type]" value="buy" class="peer sr-only" checked onchange="calculateRow(this)">
-                                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all rounded peer-checked:bg-green-600">BUY</span>
-                                    </label>
-                                    <label class="flex-1 text-center cursor-pointer relative z-10">
-                                        <input type="radio" name="items[0][type]" value="sell" class="peer sr-only" onchange="calculateRow(this)">
-                                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all rounded peer-checked:bg-red-600">SELL</span>
-                                    </label>
-                                </div>
+                            
+                            {{-- [UPDATE] INPUT HIDDEN UNTUK TIPE --}}
+                            <input type="hidden" name="items[0][type]" class="item-type" value="buy">
+
+                            <td class="p-2 align-top">
+                                <input list="currencyOptions" name="items[0][currency_code]" class="w-full p-2 border border-gray-300 rounded font-bold text-gray-800 uppercase text-xs focus:border-primary focus:ring-primary outline-none h-9" placeholder="KODE" required>
                             </td>
                             <td class="p-2 align-top">
-                                <input list="currencyOptions" name="items[0][currency_code]" class="w-full p-2 border border-gray-300 rounded font-bold text-gray-800 uppercase text-xs focus:border-primary focus:ring-primary outline-none h-8" placeholder="KODE" required>
+                                <input type="text" inputmode="numeric" name="items[0][amount_foreign]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs font-bold focus:border-primary focus:ring-primary outline-none h-9" onkeyup="formatNumber(this)" required>
                             </td>
                             <td class="p-2 align-top">
-                                <input type="text" inputmode="numeric" name="items[0][amount_foreign]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs font-bold focus:border-primary focus:ring-primary outline-none h-8" onkeyup="formatNumber(this)" required>
+                                <input type="number" step="any" name="items[0][rate]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs focus:border-primary focus:ring-primary outline-none h-9" oninput="calculateRow(this)" required>
                             </td>
                             <td class="p-2 align-top">
-                                <input type="number" step="any" name="items[0][rate]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs focus:border-primary focus:ring-primary outline-none h-8" oninput="calculateRow(this)" required>
-                            </td>
-                            <td class="p-2 align-top">
-                                <input type="text" readonly class="w-full bg-gray-50 border border-gray-200 rounded text-right font-bold text-gray-900 total-display text-xs px-2 py-2 font-mono outline-none h-8" value="0">
+                                <input type="text" readonly class="w-full bg-gray-50 border border-gray-200 rounded text-right font-bold text-gray-900 total-display text-xs px-2 py-2 font-mono outline-none h-9" value="0">
                             </td>
                             <td class="p-2 text-center align-top">
                                 <button type="button" onclick="removeRow(this)" class="bg-gray-100 text-gray-400 p-1.5 rounded hover:bg-red-50 hover:text-red-500 transition h-8 w-8 flex items-center justify-center">
@@ -579,7 +635,7 @@
                     </tbody>
                     <tfoot class="bg-gray-50 border-t border-gray-200">
                         <tr>
-                            <td colspan="4" class="p-3 text-right font-bold text-gray-600 uppercase text-xs">Total Transaksi (IDR)</td>
+                            <td colspan="3" class="p-3 text-right font-bold text-gray-600 uppercase text-xs">Total Transaksi (IDR)</td>
                             <td class="p-3 text-right"><span id="grandTotal" class="text-lg font-bold text-primary font-mono">Rp 0</span></td>
                             <td></td>
                         </tr>
@@ -722,28 +778,21 @@
             }
         }
 
-        // Row Manipulation
+        // --- [UPDATE] ROW MANIPULATION LOGIC (GLOBAL SWITCH) ---
         let rowCount = 1;
+        
+        // Fungsi Tambah Baris
         function addRow() {
             const tbody = document.getElementById('tableBody');
             const newRow = document.createElement('tr');
             newRow.className = "bg-white border-t border-gray-100 group hover:bg-gray-50 transition";
             
-            const toggleHtml = `
-                <div class="flex bg-gray-200 rounded-lg p-1 relative w-full h-9">
-                    <label class="flex-1 text-center cursor-pointer relative z-10">
-                        <input type="radio" name="items[${rowCount}][type]" value="buy" class="peer sr-only" checked onchange="calculateRow(this)">
-                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all duration-200 rounded-md peer-checked:bg-green-600">BUY</span>
-                    </label>
-                    <label class="flex-1 text-center cursor-pointer relative z-10">
-                        <input type="radio" name="items[${rowCount}][type]" value="sell" class="peer sr-only" onchange="calculateRow(this)">
-                        <span class="block w-full h-full flex items-center justify-center text-[10px] font-bold text-gray-500 peer-checked:text-white transition-all duration-200 rounded-md peer-checked:bg-red-600">SELL</span>
-                    </label>
-                </div>
-            `;
+            // Ambil nilai Tipe dari Master Switch di atas
+            let currentType = document.getElementById('globalType').value;
 
             newRow.innerHTML = `
-                <td class="p-2 w-28 align-top">${toggleHtml}</td>
+                <input type="hidden" name="items[${rowCount}][type]" class="item-type" value="${currentType}">
+
                 <td class="p-2 align-top">
                      <input list="currencyOptions" name="items[${rowCount}][currency_code]" class="w-full p-2 border border-gray-300 rounded font-bold text-gray-800 uppercase text-xs focus:border-primary focus:ring-primary outline-none h-9" placeholder="KODE" required>
                 </td>
@@ -764,6 +813,15 @@
             `;
             tbody.appendChild(newRow);
             rowCount++;
+        }
+
+        // [BARU] Fungsi Sinkronisasi saat Master Switch berubah
+        function updateAllRowsType() {
+            let type = document.getElementById('globalType').value;
+            // Cari semua input hidden dengan class 'item-type' dan update nilainya
+            document.querySelectorAll('.item-type').forEach(input => {
+                input.value = type;
+            });
         }
 
         function removeRow(btn) {

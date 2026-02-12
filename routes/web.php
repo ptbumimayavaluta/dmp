@@ -63,6 +63,7 @@ Route::middleware(['auth'])->group(function () {
     Route::put('/nasabah/update/{id}', [MenuController::class, 'update'])->name('nasabah.update');
     Route::get('/nasabah/{id}/print', [App\Http\Controllers\MenuController::class, 'printStruk'])->name('nasabah.print');
     Route::delete('/nasabah-transaction/{id}', [MenuController::class, 'destroy'])->name('nasabah.destroy');
+    Route::delete('/nasabah/destroy-nota/{id}', [App\Http\Controllers\MenuController::class, 'destroyNota'])->name('nasabah.destroy_nota');
 
     // 2. Laporan Mutasi
     Route::get('/mutasi/harian', [App\Http\Controllers\MutationController::class, 'daily'])->name('mutasi.harian');

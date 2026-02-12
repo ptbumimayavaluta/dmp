@@ -19,12 +19,11 @@ class MenuController extends Controller
      */
     public function nasabah(Request $request)
     {
+        // [TAMBAHAN PENTING] Set Timezone agar 'Hari Ini' sesuai WITA
+        date_default_timezone_set('Asia/Makassar'); 
+
         $user = Auth::user();
-        
-        // --- 1. SETUP TANGGAL DEFAULT (Agar tidak pernah load 1 juta data) ---
-        // Default Start: Tanggal 1 Bulan Ini
-        // Default End: Hari Ini
-        $startDate  = $request->input('start_date', date('Y-m-01'));
+        $startDate  = $request->input('start_date', date('Y-m-d')); 
         $endDate    = $request->input('end_date', date('Y-m-d'));
         
         $search     = $request->input('search');
@@ -109,22 +108,32 @@ class MenuController extends Controller
     }
 
     /**
-     * 2. HALAMAN EDIT
+     * 2. HALAMAN EDIT (REVISI: LOAD PER NOTA)
      */
     public function edit($id)
     {
         if (auth()->user()->role !== 'owner') {
             return back()->with('error', 'Akses Ditolak.');
         }
-        $transaction = Transaction::findOrFail($id);
+
+        // 1. Ambil transaksi pemicu (yang diklik)
+        $triggerTrx = Transaction::findOrFail($id);
+
+        // 2. Ambil SEMUA transaksi dalam satu Nota yang sama
+        $transactions = Transaction::where('no_nota', $triggerTrx->no_nota)->get();
+        
+        // 3. Ambil data pertama sebagai perwakilan Header (Nasabah)
+        $transaction = $transactions->first();
+
         $currencies = Currency::where('is_active', 1)->get();
         $bankAccounts = ChartOfAccount::where('type', 'ASSET')->where('name', 'LIKE', '%BANK%')->get();
 
-        return view('admin.customers.edit', compact('transaction', 'currencies', 'bankAccounts'));
+        // Kirim $transactions (jamak) ke view untuk di-looping
+        return view('admin.customers.edit', compact('transaction', 'transactions', 'currencies', 'bankAccounts'));
     }
 
     /**
-     * 3. UPDATE TRANSAKSI
+     * 3. UPDATE TRANSAKSI (REVISI: UPDATE BATCH / PER NOTA)
      */
     public function update(Request $request, $id)
     {
@@ -132,17 +141,21 @@ class MenuController extends Controller
             return back()->with('error', 'Akses Ditolak.');
         }
 
-        $trx = Transaction::findOrFail($id);
-        
+        // --- VALIDASI ---
         $rules = [
+            // Validasi Header (Nasabah)
             'created_at'    => 'required|date',
             'no_nota'       => 'required|string', 
             'customer_name' => 'required|string',
-            'amount_foreign'=> 'required|numeric|min:0',
-            'rate'          => 'required|numeric|min:1',
-            'currency'      => 'required|exists:currencies,code',
             'customer_type' => 'required|in:INDIVIDUAL,CORPORATE',
             'customer_dob'  => 'nullable|date',
+            
+            // Validasi Items (Valas) - Karena dikirim dalam bentuk Array
+            'items'                 => 'required|array',
+            'items.*.id'            => 'required|exists:transactions,id',
+            'items.*.currency'      => 'required|exists:currencies,code',
+            'items.*.amount_foreign'=> 'required|numeric|min:0',
+            'items.*.rate'          => 'required|numeric|min:1',
         ];
 
         if ($request->customer_type == 'CORPORATE') {
@@ -154,41 +167,63 @@ class MenuController extends Controller
 
         DB::beginTransaction();
         try {
-            $newTotalIDR = $request->amount_foreign * $request->rate;
+            // Ambil referensi dari ID URL untuk mengetahui No Nota Asli sebelum diedit
+            $refTrx = Transaction::findOrFail($id);
+            $oldNota = $refTrx->no_nota;
 
-            $trx->fill([
-                'no_nota'             => strtoupper($request->no_nota),
-                'customer_type'       => $request->customer_type, 
-                'customer_name'       => strtoupper($request->customer_name),
-                'customer_identity_no'=> strtoupper($request->customer_identity_no),
-                'customer_id_type'    => strtoupper($request->customer_id_type),
-                'customer_gender'     => $request->customer_type == 'INDIVIDUAL' ? $request->customer_gender : null,
-                'customer_dob'        => $request->customer_dob,
-                'representative_name'    => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_name) : null,
-                'representative_id_type' => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_id_type) : null,
-                'representative_id_no'   => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_id_no) : null,
-                'customer_address'    => strtoupper($request->customer_address),
-                'customer_country'    => strtoupper($request->customer_country),
-                'customer_job'        => strtoupper($request->customer_job),
-                'source_of_funds'     => strtoupper($request->source_of_funds),
-                'transaction_purpose' => strtoupper($request->transaction_purpose),
-                'currency'            => $request->currency,
-                'amount_foreign'      => $request->amount_foreign,
-                'rate'                => $request->rate,
-                'total_idr'           => $newTotalIDR,
-                'payment_method'      => $request->payment_method,
-                'bank_account_id'     => ($request->payment_method == 'TRANSFER') ? $request->bank_account_id : null,
-                'type'                => $request->type
-            ]);
+            // Ambil semua transaksi yang terkait dengan nota lama tersebut
+            $existingTransactions = Transaction::where('no_nota', $oldNota)->get();
 
-            $trx->created_at = $request->created_at;
-            $trx->save();
+            // Looping update setiap baris transaksi
+            foreach ($existingTransactions as $trx) {
+                
+                // Cari data item yang sesuai di input form berdasarkan ID
+                // Input form 'items' berbentuk array: items[0][id], items[0][amount], dll.
+                $inputItem = collect($request->items)->firstWhere('id', $trx->id);
 
-            AccountingService::deleteTransactionJournal($trx->transaction_code);
-            AccountingService::recordTransaction($trx);
+                if ($inputItem) {
+                    // Hitung total baru
+                    $newTotalIDR = $inputItem['amount_foreign'] * $inputItem['rate'];
+
+                    // 1. Update Data Header (Disamakan semua baris)
+                    $trx->fill([
+                        'created_at'          => $request->created_at,
+                        'no_nota'             => strtoupper($request->no_nota),
+                        'customer_type'       => $request->customer_type, 
+                        'customer_name'       => strtoupper($request->customer_name),
+                        'customer_identity_no'=> strtoupper($request->customer_identity_no),
+                        'customer_id_type'    => strtoupper($request->customer_id_type),
+                        'customer_gender'     => $request->customer_type == 'INDIVIDUAL' ? $request->customer_gender : null,
+                        'customer_dob'        => $request->customer_dob,
+                        'representative_name'    => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_name) : null,
+                        'representative_id_type' => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_id_type) : null,
+                        'representative_id_no'   => $request->customer_type == 'CORPORATE' ? strtoupper($request->representative_id_no) : null,
+                        'customer_address'    => strtoupper($request->customer_address),
+                        'customer_country'    => strtoupper($request->customer_country),
+                        'customer_job'        => strtoupper($request->customer_job),
+                        'source_of_funds'     => strtoupper($request->source_of_funds),
+                        'transaction_purpose' => strtoupper($request->transaction_purpose),
+                        'payment_method'      => $request->payment_method,
+                        'bank_account_id'     => ($request->payment_method == 'TRANSFER') ? $request->bank_account_id : null,
+                        'type'                => $request->type, // Asumsi 1 Nota tipe sama (Jual semua / Beli semua)
+                        
+                        // 2. Update Data Item (Spesifik per baris)
+                        'currency'            => $inputItem['currency'],
+                        'amount_foreign'      => $inputItem['amount_foreign'],
+                        'rate'                => $inputItem['rate'],
+                        'total_idr'           => $newTotalIDR
+                    ]);
+
+                    $trx->save();
+
+                    // 3. Reset & Catat Ulang Jurnal
+                    AccountingService::deleteTransactionJournal($trx->transaction_code);
+                    AccountingService::recordTransaction($trx);
+                }
+            }
 
             DB::commit();
-            return redirect()->route('nasabah.index')->with('success', 'Data & Tanggal berhasil diperbarui.');
+            return redirect()->route('nasabah.index')->with('success', 'Seluruh data dalam Nota berhasil diperbarui.');
 
         } catch (\Exception $e) {
             DB::rollBack();
@@ -209,7 +244,33 @@ class MenuController extends Controller
         $transaction->delete();
         return back()->with('success', 'Data dihapus permanen.');
     }
+    public function destroyNota($id)
+    {
+        if (auth()->user()->role !== 'owner') {
+             return back()->with('error', 'Akses Ditolak.');
+        }
 
+        // Ambil transaksi pemicu untuk tahu No. Nota-nya
+        $trigger = Transaction::findOrFail($id);
+        $nota = $trigger->no_nota;
+        
+        // Ambil semua teman-temannya
+        $transactions = Transaction::where('no_nota', $nota)->get();
+        
+        DB::beginTransaction();
+        try {
+            foreach ($transactions as $trx) {
+                // Hapus Jurnal & Data
+                AccountingService::deleteTransactionJournal($trx->transaction_code);
+                $trx->delete();
+            }
+            DB::commit();
+            return back()->with('success', "Seluruh transaksi pada Nota $nota berhasil dihapus.");
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->with('error', 'Gagal menghapus nota: ' . $e->getMessage());
+        }
+    }
     /**
      * 5. EXPORT (CSV LENGKAP) - [MEMORY SAFE MODE]
      * Menggunakan cursor() agar bisa export jutaan data tanpa RAM meledak.
@@ -348,12 +409,19 @@ class MenuController extends Controller
      */
     public function printStruk($id)
     {
-        // PERBAIKAN: Tambahkan 'cashier' disini
         if (!in_array(auth()->user()->role, ['owner', 'admin', 'cashier'])) {
             abort(403);
         }
         
-        $transaction = Transaction::with(['branch', 'user'])->findOrFail($id);
-        return view('admin.customers.print_struk', compact('transaction'));
+        $trxTrigger = Transaction::findOrFail($id);
+        $transactions = Transaction::with(['branch', 'user'])
+                        ->where('no_nota', $trxTrigger->no_nota)
+                        ->orderBy('id', 'desc')
+                        ->get();
+
+        $transaction = $transactions->first();
+
+
+        return view('admin.customers.print_struk', compact('transaction', 'transactions'));
     }
 }

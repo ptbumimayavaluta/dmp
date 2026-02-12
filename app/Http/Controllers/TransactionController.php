@@ -21,6 +21,7 @@ class TransactionController extends Controller
      */
     public function index()
     {
+        date_default_timezone_set('Asia/Makassar');
         // 1. Ambil Mata Uang yang AKTIF
         $currencies = Currency::where('is_active', 1)->orderBy('code', 'asc')->get(); 
         
