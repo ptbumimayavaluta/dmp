@@ -109,12 +109,12 @@
                         <th class="px-4 py-3 text-right">Jumlah</th>
                         <th class="px-4 py-3 text-right">Rate</th>
                         <th class="px-4 py-3 text-right">Total (IDR)</th>
-                        <th class="px-4 py-3 text-center bg-yellow-500 text-white">Aksi</th>
+                        <th class="px-4 py-3 text-center bg-yellow-500 text-white sticky right-0 z-20 shadow-lg">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-600 text-xs">
                     @forelse($transactions as $trx)
-                    <tr class="hover:bg-blue-50 transition duration-150">
+                    <tr class="hover:bg-blue-50 transition duration-150 group">
                         {{-- 1. Tanggal --}}
                         <td class="px-4 py-3 font-bold text-gray-700">
                             {{ $trx->created_at->format('d/m/Y') }}
@@ -225,7 +225,7 @@
                         </td>
 
                         {{-- 18. AKSI (KHUSUS OWNER) --}}
-                        <td class="px-4 py-3 text-center border-l border-gray-100">
+                        <td class="px-4 py-3 text-center border-l border-gray-100 sticky right-0 z-10 bg-white group-hover:bg-blue-50 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1)]">
                             <div class="flex items-center justify-center gap-2">
                                 
                                 {{-- 1. TOMBOL PRINT (Bisa diakses SEMUA ROLE) --}}

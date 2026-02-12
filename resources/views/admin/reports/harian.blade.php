@@ -95,31 +95,44 @@
                     {{-- HEADER PUTIH CLEAN --}}
                     <thead class="bg-white text-primary border-b-2 border-primary uppercase text-xs font-bold tracking-wider">
                         <tr>
-                            <th class="px-6 py-4 text-center">Modal Awal</th>
-                            <th class="px-6 py-4 text-center text-green-700">Pembelian</th>
-                            <th class="px-6 py-4 text-center text-red-700">Penjualan</th>
-                            <th class="px-6 py-4 text-center text-orange-600">Biaya Ops</th>
-                            <th class="px-6 py-4 text-center bg-gray-50 text-gray-800">Saldo Akhir</th>
-                            <th class="px-6 py-4 text-center bg-blue-50 text-primary">Total Aset</th>
+                            {{-- UBAH SEMUA 'text-center' MENJADI 'text-left' --}}
+                            <th class="px-6 py-4 text-left">Modal Awal</th>
+                            <th class="px-6 py-4 text-left text-green-700">Pembelian</th>
+                            <th class="px-6 py-4 text-left text-red-700">Penjualan</th>
+                            <th class="px-6 py-4 text-left text-orange-600">Biaya Ops</th>
+                            <th class="px-6 py-4 text-left bg-gray-50 text-gray-800">Saldo Akhir</th>
+                            <th class="px-6 py-4 text-left bg-blue-50 text-primary">Total Aset</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
-                        <tr class="text-center font-mono font-bold text-gray-800">
+                        <tr class="text-left font-mono font-bold text-gray-800">
                             <td class="px-6 py-5 align-middle">Rp {{ number_format($brankas['start']) }}</td>
                             <td class="px-6 py-5 align-middle text-green-600">Rp {{ number_format($brankas['in']) }}</td>
                             <td class="px-6 py-5 align-middle text-red-600">Rp {{ number_format($brankas['out']) }}</td>
                             <td class="px-6 py-5 align-middle text-orange-600">Rp {{ number_format($brankas['expense']) }}</td>
                             <td class="px-6 py-5 align-middle bg-gray-50 border-x border-gray-100">Rp {{ number_format($brankas['end']) }}</td>
                             
-                            {{-- PERBAIKAN: Total Aset tidak boleh pakai 'flex' di td --}}
+                            {{-- BAGIAN TOTAL ASET (UPDATED) --}}
                             <td class="px-6 py-5 align-middle bg-blue-50 text-primary border-l border-blue-100">
-                                <div class="flex flex-col items-center justify-center w-full">
-                                    <span class="text-lg font-black block">Rp {{ number_format($brankas['end_asset']) }}</span>
-                                    <span class="text-[9px] font-normal text-gray-500 mt-1 uppercase leading-tight block no-print text-center">
-                                        (Tunai: {{ number_format($brankas['end']) }} +<br>
-                                        Bank: {{ number_format($brankas['end_bank']) }} +<br>
-                                        Valas: {{ number_format($brankas['end_valas']) }})
-                                    </span>
+                                {{-- Ubah 'items-center' jadi 'items-start' untuk rata kiri --}}
+                                <div class="flex flex-col items-start justify-center w-full">
+                                    <span class="text-lg font-black block mb-2">Rp {{ number_format($brankas['end_asset']) }}</span>
+                                    
+                                    {{-- PERBAIKAN: Font dibesarkan (text-xs), ditebalkan (font-bold), warna hitam (text-gray-900), rata kiri (text-left) --}}
+                                    <div class="text-xs font-bold text-gray-900 leading-snug block no-print text-left space-y-1">
+                                        <div class="flex gap-2">
+                                            <span class="w-12 text-gray-500">Tunai</span> 
+                                            <span>: Rp {{ number_format($brankas['end']) }}</span>
+                                        </div>
+                                        <div class="flex gap-2">
+                                            <span class="w-12 text-gray-500">Bank</span> 
+                                            <span>: Rp {{ number_format($brankas['end_bank']) }}</span>
+                                        </div>
+                                        <div class="flex gap-2">
+                                            <span class="w-12 text-gray-500">Valas</span> 
+                                            <span>: Rp {{ number_format($brankas['end_valas']) }}</span>
+                                        </div>
+                                    </div>
                                 </div>
                             </td>
                         </tr>
