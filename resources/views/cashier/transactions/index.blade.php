@@ -596,12 +596,10 @@
                 </select>
             </div>
 
-            <div class="overflow-x-auto">
-                {{-- DITAMBAHKAN min-w-[700px] AGAR BISA DI-SCROLL DI HP --}}
-                <table class="w-full text-sm text-left min-w-[700px]">
-                    <thead class="bg-primary text-white font-semibold text-xs uppercase tracking-wide">
+            <div class="w-full bg-gray-50 md:bg-white p-2 md:p-0">
+                <table class="w-full text-sm text-left block md:table">
+                    <thead class="bg-primary text-white font-semibold text-xs uppercase tracking-wide hidden md:table-header-group">
                         <tr>
-                            {{-- [UPDATE] KOLOM TIPE DIHAPUS --}}
                             <th class="p-3">Currency</th>
                             <th class="p-3 text-right">Amount</th>
                             <th class="p-3 text-right">Rate</th>
@@ -609,36 +607,45 @@
                             <th class="p-3 text-center w-16">Hapus</th>
                         </tr>
                     </thead>
-                    <tbody id="tableBody" class="divide-y divide-gray-100">
-                        <tr class="bg-white group hover:bg-gray-50 transition">
-                            
-                            {{-- [UPDATE] INPUT HIDDEN UNTUK TIPE --}}
+                    <tbody id="tableBody" class="block md:table-row-group divide-y-0 md:divide-y divide-gray-100">
+                        <tr class="block md:table-row bg-white border border-gray-200 md:border-none rounded-lg md:rounded-none mb-4 md:mb-0 p-3 md:p-0 shadow-sm md:shadow-none group hover:bg-gray-50 transition relative">
                             <input type="hidden" name="items[0][type]" class="item-type" value="buy">
 
-                            <td class="p-2 align-top">
+                            <td class="block md:table-cell p-2 md:p-2 align-top">
+                                <label class="md:hidden block text-[10px] font-bold text-gray-400 uppercase mb-1">Currency (Kode Valas)</label>
                                 <input list="currencyOptions" name="items[0][currency_code]" class="w-full p-2 border border-gray-300 rounded font-bold text-gray-800 uppercase text-xs focus:border-primary focus:ring-primary outline-none h-9" placeholder="KODE" required>
                             </td>
-                            <td class="p-2 align-top">
+                            <td class="block md:table-cell p-2 md:p-2 align-top">
+                                <label class="md:hidden block text-[10px] font-bold text-gray-400 uppercase mb-1">Amount (Jumlah Valas)</label>
                                 <input type="text" inputmode="numeric" name="items[0][amount_foreign]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs font-bold focus:border-primary focus:ring-primary outline-none h-9" onkeyup="formatNumber(this)" required>
                             </td>
-                            <td class="p-2 align-top">
+                            <td class="block md:table-cell p-2 md:p-2 align-top">
+                                <label class="md:hidden block text-[10px] font-bold text-gray-400 uppercase mb-1">Rate (Harga Kurs)</label>
                                 <input type="number" step="any" name="items[0][rate]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs focus:border-primary focus:ring-primary outline-none h-9" oninput="calculateRow(this)" required>
                             </td>
-                            <td class="p-2 align-top">
+                            <td class="block md:table-cell p-2 md:p-2 align-top">
+                                <label class="md:hidden block text-[10px] font-bold text-gray-400 uppercase mb-1">Total (IDR)</label>
                                 <input type="text" readonly class="w-full bg-gray-50 border border-gray-200 rounded text-right font-bold text-gray-900 total-display text-xs px-2 py-2 font-mono outline-none h-9" value="0">
                             </td>
-                            <td class="p-2 text-center align-top">
-                                <button type="button" onclick="removeRow(this)" class="bg-gray-100 text-gray-400 p-1.5 rounded hover:bg-red-50 hover:text-red-500 transition h-8 w-8 flex items-center justify-center">
+                            <td class="block md:table-cell p-2 md:p-2 text-center align-top border-t md:border-none mt-2 md:mt-0 pt-3 md:pt-2">
+                                <button type="button" onclick="removeRow(this)" class="hidden md:flex mx-auto bg-gray-100 text-gray-400 p-1.5 rounded hover:bg-red-50 hover:text-red-500 transition h-8 w-8 items-center justify-center">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                </button>
+                                <button type="button" onclick="removeRow(this)" class="md:hidden w-full bg-red-50 text-red-600 font-bold py-2 rounded text-xs flex items-center justify-center gap-2">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                    HAPUS BARIS INI
                                 </button>
                             </td>
                         </tr>
                     </tbody>
-                    <tfoot class="bg-gray-50 border-t border-gray-200">
-                        <tr>
-                            <td colspan="3" class="p-3 text-right font-bold text-gray-600 uppercase text-xs">Total Transaksi (IDR)</td>
-                            <td class="p-3 text-right"><span id="grandTotal" class="text-lg font-bold text-primary font-mono">Rp 0</span></td>
-                            <td></td>
+                    <tfoot class="block md:table-footer-group bg-gray-50 border-t border-gray-200 rounded-lg md:rounded-none">
+                        <tr class="block md:table-row">
+                            <td colspan="3" class="hidden md:table-cell p-3 text-right font-bold text-gray-600 uppercase text-xs">Total Transaksi (IDR)</td>
+                            <td class="block md:table-cell p-4 md:p-3 flex justify-between md:block items-center">
+                                <span class="md:hidden font-bold text-gray-600 uppercase text-xs text-left">Total (IDR)</span>
+                                <span id="grandTotal" class="text-xl md:text-lg font-bold text-primary font-mono text-right">Rp 0</span>
+                            </td>
+                            <td class="hidden md:table-cell"></td>
                         </tr>
                     </tfoot>
                 </table>
@@ -786,33 +793,41 @@
         function addRow() {
             const tbody = document.getElementById('tableBody');
             const newRow = document.createElement('tr');
-            newRow.className = "bg-white border-t border-gray-100 group hover:bg-gray-50 transition";
             
-            // Ambil nilai Tipe dari Master Switch di atas
+            // CLASS BARU UNTUK BARIS JS AGAR MENJADI KOTAK DI HP
+            newRow.className = "block md:table-row bg-white border border-gray-200 md:border-none rounded-lg md:rounded-none mb-4 md:mb-0 p-3 md:p-0 shadow-sm md:shadow-none group hover:bg-gray-50 transition relative";
             let currentType = document.getElementById('globalType').value;
 
             newRow.innerHTML = `
                 <input type="hidden" name="items[${rowCount}][type]" class="item-type" value="${currentType}">
-
-                <td class="p-2 align-top">
-                     <input list="currencyOptions" name="items[${rowCount}][currency_code]" class="w-full p-2 border border-gray-300 rounded font-bold text-gray-800 uppercase text-xs focus:border-primary focus:ring-primary outline-none h-9" placeholder="KODE" required>
+                
+                <td class="block md:table-cell p-2 md:p-2 align-top">
+                    <label class="md:hidden block text-[10px] font-bold text-gray-400 uppercase mb-1">Currency</label>
+                    <input list="currencyOptions" name="items[${rowCount}][currency_code]" class="w-full p-2 border border-gray-300 rounded font-bold text-gray-800 uppercase text-xs focus:border-primary focus:ring-primary outline-none h-9" placeholder="KODE" required>
                 </td>
-                <td class="p-2 align-top">
+                <td class="block md:table-cell p-2 md:p-2 align-top">
+                    <label class="md:hidden block text-[10px] font-bold text-gray-400 uppercase mb-1">Amount</label>
                     <input type="text" inputmode="numeric" name="items[${rowCount}][amount_foreign]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs font-bold focus:border-primary focus:ring-primary outline-none h-9" onkeyup="formatNumber(this)" required>
                 </td>
-                <td class="p-2 align-top">
+                <td class="block md:table-cell p-2 md:p-2 align-top">
+                    <label class="md:hidden block text-[10px] font-bold text-gray-400 uppercase mb-1">Rate</label>
                     <input type="number" step="any" name="items[${rowCount}][rate]" placeholder="0" class="w-full p-2 border border-gray-300 rounded text-right font-mono text-xs focus:border-primary focus:ring-primary outline-none h-9" oninput="calculateRow(this)" required>
                 </td>
-                <td class="p-2 align-top">
+                <td class="block md:table-cell p-2 md:p-2 align-top">
+                    <label class="md:hidden block text-[10px] font-bold text-gray-400 uppercase mb-1">Total</label>
                     <input type="text" readonly class="w-full bg-gray-50 border border-gray-200 rounded text-right font-bold text-gray-900 total-display text-xs px-2 py-2 font-mono outline-none h-9" value="0">
                 </td>
-                <td class="p-2 text-center align-top">
-                    <button type="button" onclick="removeRow(this)" class="bg-gray-100 text-gray-400 p-2 rounded hover:bg-red-50 hover:text-red-500 transition h-9 w-9 flex items-center justify-center">
+                <td class="block md:table-cell p-2 md:p-2 text-center align-top border-t md:border-none mt-2 md:mt-0 pt-3 md:pt-2">
+                    <button type="button" onclick="removeRow(this)" class="hidden md:flex mx-auto bg-gray-100 text-gray-400 p-2 rounded hover:bg-red-50 hover:text-red-500 transition h-9 w-9 items-center justify-center">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                    </button>
+                    <button type="button" onclick="removeRow(this)" class="md:hidden w-full bg-red-50 text-red-600 font-bold py-2 rounded text-xs flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        HAPUS BARIS INI
                     </button>
                 </td>
             `;
-            tbody.appendChild(newRow);
+            tbody.appendChild(newRow); 
             rowCount++;
         }
 

@@ -105,12 +105,12 @@
                         <th class="px-4 py-3">Negara</th>
                         <th class="px-4 py-3">Sumber Dana</th>
                         <th class="px-4 py-3">Tujuan</th>
-                        <th class="px-4 py-3 text-center">Tipe</th>
-                        <th class="px-4 py-3 text-center">Valas</th>
-                        <th class="px-4 py-3 text-right">Jumlah</th>
-                        <th class="px-4 py-3 text-right">Rate</th>
-                        <th class="px-4 py-3 text-right">Total (IDR)</th>
-                        <th class="px-4 py-3 text-center bg-yellow-500 text-white sticky right-0 z-20 shadow-lg">Aksi</th>
+                        <th class="px-4 py-3 text-center bg-primary text-white sticky right-[470px] z-20 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.2)] w-[70px] min-w-[70px]">Tipe</th>
+                        <th class="px-4 py-3 text-center bg-primary text-white sticky right-[400px] z-20 w-[70px] min-w-[70px]">Valas</th>
+                        <th class="px-4 py-3 text-right bg-primary text-white sticky right-[290px] z-20 w-[110px] min-w-[110px]">Jumlah</th>
+                        <th class="px-4 py-3 text-right bg-primary text-white sticky right-[200px] z-20 w-[90px] min-w-[90px]">Rate</th>
+                        <th class="px-4 py-3 text-right bg-primary text-white sticky right-[80px] z-20 w-[120px] min-w-[120px]">Total (IDR)</th>
+                        <th class="px-4 py-3 text-center bg-yellow-500 text-white sticky right-0 z-20 w-[80px] min-w-[80px]">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-600 text-xs">
@@ -159,26 +159,41 @@
                         <td class="px-4 py-3">{{ $trx->source_of_funds }}</td>
                         <td class="px-4 py-3">{{ $trx->transaction_purpose }}</td>
 
-                        {{-- 13. Tipe (Jual/Beli) --}}
-                        <td class="px-4 py-3 text-center">
+                        {{-- 13. Tipe STICKY --}}
+                        <td class="px-4 py-3 text-center sticky right-[470px] z-10 bg-white group-hover:bg-blue-50 w-[70px] min-w-[70px] shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1)]">
                             <span class="px-2 py-1 rounded font-bold text-[9px] {{ $trx->type == 'buy' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' }}">
                                 {{ $trx->type == 'buy' ? 'BELI' : 'JUAL' }}
                             </span>
                         </td>
 
-                        {{-- 14-17. Angka --}}
-                        <td class="px-4 py-3 text-center font-bold text-gray-800">{{ $trx->currency }}</td>
-                        <td class="px-4 py-3 text-right font-mono text-gray-700">{{ number_format($trx->amount_foreign, 2) }}</td>
-                        <td class="px-4 py-3 text-right font-mono text-gray-500">{{ number_format($trx->rate) }}</td>
-                        <td class="px-4 py-3 text-right font-bold text-primary font-mono bg-blue-50/30">Rp {{ number_format($trx->total_idr) }}</td>
+                        {{-- 14. Valas STICKY --}}
+                        <td class="px-4 py-3 text-center font-bold text-gray-800 sticky right-[400px] z-10 bg-white group-hover:bg-blue-50 w-[70px] min-w-[70px] border-l border-gray-100">
+                            {{ $trx->currency }}
+                        </td>
 
-                        {{-- 18. AKSI --}}
-                        <td class="px-4 py-3 text-center border-l border-gray-100 sticky right-0 z-10 bg-white group-hover:bg-blue-50 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1)]">
+                        {{-- 15. Jumlah STICKY --}}
+                        <td class="px-4 py-3 text-right font-mono text-gray-700 sticky right-[290px] z-10 bg-white group-hover:bg-blue-50 w-[110px] min-w-[110px] border-l border-gray-100">
+                            {{ number_format($trx->amount_foreign, 2) }}
+                        </td>
+
+                        {{-- 16. Rate STICKY --}}
+                        <td class="px-4 py-3 text-right font-mono text-gray-500 sticky right-[200px] z-10 bg-white group-hover:bg-blue-50 w-[90px] min-w-[90px] border-l border-gray-100">
+                            {{ number_format($trx->rate) }}
+                        </td>
+
+                        {{-- 17. Total (IDR) STICKY --}}
+                        {{-- Background dibuat lebih tebal (bg-blue-50) agar teks yang lewat di bawahnya tidak menembus --}}
+                        <td class="px-4 py-3 text-right font-bold text-primary font-mono sticky right-[80px] z-10 bg-blue-50 group-hover:bg-blue-100 w-[120px] min-w-[120px] border-l border-gray-200">
+                            Rp {{ number_format($trx->total_idr) }}
+                        </td>
+
+                        {{-- 18. AKSI STICKY --}}
+                        <td class="px-4 py-3 text-center sticky right-0 z-10 bg-white group-hover:bg-blue-50 w-[80px] min-w-[80px] border-l border-gray-100">
                             <div class="flex items-center justify-center gap-2">
                                 
                                 {{-- Tombol Print --}}
                                 <a href="{{ route('nasabah.print', $trx->id) }}" target="_blank" class="text-blue-500 hover:text-blue-700 bg-blue-50 p-1.5 rounded transition border border-blue-200" title="Print Struk">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                                 </a>
 
                                 @if(auth()->user()->role === 'owner')
