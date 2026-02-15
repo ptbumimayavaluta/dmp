@@ -31,12 +31,11 @@ class MutationController extends Controller
         
         // --- 1. CEK HAK AKSES CABANG ---
         if ($user->role === 'cashier') {
-            $branchId = $user->branch_id;
+            $branchId = session('branch_id'); 
             if (!$branchId) {
-                $firstBranch = $user->branches->first();
-                $branchId = $firstBranch ? $firstBranch->id : null;
+                $activeShift = \App\Models\Shift::where('user_id', $user->id)->where('status', 'open')->first();
+                $branchId = $activeShift ? $activeShift->branch_id : -1;
             }
-            if (!$branchId) $branchId = -1;
         } else {
             $branchId = $request->input('branch_id');
         }
@@ -139,12 +138,12 @@ class MutationController extends Controller
         $branches = Branch::select('id', 'name')->get();
         
         if ($user->role === 'cashier') {
-            $branchId = $user->branch_id;
+            $branchId = session('branch_id');
+            
             if (!$branchId) {
-                $firstBranch = $user->branches->first();
-                $branchId = $firstBranch ? $firstBranch->id : null;
+                $activeShift = \App\Models\Shift::where('user_id', $user->id)->where('status', 'open')->first();
+                $branchId = $activeShift ? $activeShift->branch_id : -1;
             }
-            if (!$branchId) $branchId = -1;
         } else {
             $branchId = $request->input('branch_id'); 
         }
