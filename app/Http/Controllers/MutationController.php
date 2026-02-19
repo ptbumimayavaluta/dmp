@@ -362,8 +362,16 @@ class MutationController extends Controller
                 $prevTrxGet = $prevStockTrx->get(); 
                 foreach($prevTrxGet as $pTrx) {
                     if ($pTrx->type == 'buy') {
-                        $totalVal = ($qtyAwal * $rateModal) + $pTrx->total_idr; $totalQty = $qtyAwal + $pTrx->amount_foreign;
-                        if ($totalQty > 0) $rateModal = $totalVal / $totalQty; $qtyAwal += $pTrx->amount_foreign;
+                         // [PERBAIKAN] Cek stok minus untuk gap filler
+                         if ($qtyAwal <= 0) {
+                             if ($pTrx->amount_foreign != 0) $rateModal = $pTrx->total_idr / $pTrx->amount_foreign;
+                             $qtyAwal += $pTrx->amount_foreign;
+                         } else {
+                             $totalVal = ($qtyAwal * $rateModal) + $pTrx->total_idr; 
+                             $totalQty = $qtyAwal + $pTrx->amount_foreign;
+                             if ($totalQty > 0) $rateModal = $totalVal / $totalQty; 
+                             $qtyAwal += $pTrx->amount_foreign;
+                         }
                     } elseif ($pTrx->type == 'sell') { $qtyAwal -= $pTrx->amount_foreign; }
                 }
             }
@@ -375,11 +383,28 @@ class MutationController extends Controller
 
             foreach ($trxCurr as $trx) {
                 if ($trx->type === 'buy') {
-                    $oldValuation = $runningQty * $runningRate; $newBuyVal = $trx->total_idr; $totalQty = $runningQty + $trx->amount_foreign;
-                    if ($totalQty != 0) { $runningRate = ($oldValuation + $newBuyVal) / $totalQty; } else { $runningRate = 0; }
-                    $runningQty += $trx->amount_foreign; $beliQtyTotal += $trx->amount_foreign; $beliIdrTotal += $trx->total_idr;
+                    if ($runningQty <= 0) {
+                        if ($trx->amount_foreign != 0) {
+                            $runningRate = $trx->total_idr / $trx->amount_foreign;
+                        }
+                    } else {
+                        $oldValuation = $runningQty * $runningRate; 
+                        $newBuyVal = $trx->total_idr; 
+                        $totalQty = $runningQty + $trx->amount_foreign;
+                        
+                        if ($totalQty != 0) { 
+                            $runningRate = ($oldValuation + $newBuyVal) / $totalQty; 
+                        } 
+                    }
+
+                    $runningQty += $trx->amount_foreign; 
+                    $beliQtyTotal += $trx->amount_foreign; 
+                    $beliIdrTotal += $trx->total_idr;
+                    
                 } elseif ($trx->type === 'sell') {
-                    $runningQty -= $trx->amount_foreign; $jualQtyTotal += $trx->amount_foreign; $jualIdrTotal += $trx->total_idr;
+                    $runningQty -= $trx->amount_foreign; 
+                    $jualQtyTotal += $trx->amount_foreign; 
+                    $jualIdrTotal += $trx->total_idr;
                 }
             }
             $qtyAkhir = $runningQty; $avgRateAkhir = $runningRate; $valEndItem = $qtyAkhir * $avgRateAkhir;
@@ -436,8 +461,17 @@ class MutationController extends Controller
                 
                 foreach ($trxGap as $t) {
                     if ($t->type == 'buy') {
-                        $valBefore = $qty * $avgRate; $valNew = $t->total_idr; $qty += $t->amount_foreign;
-                        if ($qty > 0) $avgRate = ($valBefore + $valNew) / $qty; else $avgRate = 0;
+                        // [PERBAIKAN] Cek jika stok sebelumnya Minus/Kosong -> RESET RATE
+                        if ($qty <= 0) {
+                             if ($t->amount_foreign != 0) $avgRate = $t->total_idr / $t->amount_foreign;
+                             $qty += $t->amount_foreign;
+                        } else {
+                             // Logika Normal
+                             $valBefore = $qty * $avgRate; 
+                             $valNew = $t->total_idr; 
+                             $qty += $t->amount_foreign;
+                             if ($qty > 0) $avgRate = ($valBefore + $valNew) / $qty; else $avgRate = 0;
+                        }
                     } else { $qty -= $t->amount_foreign; }
                 }
                 if (!isset($totalStocks[$code])) $totalStocks[$code] = ['qty'=>0, 'val'=>0];
