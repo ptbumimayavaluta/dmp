@@ -99,11 +99,14 @@
                 font-size: 8pt;
             }
             
-            .sign-box { text-align: center; width: 40%; }
+            .sign-box { 
+                text-align: center; 
+                width: 30%;
+            }
             
             .sign-line {
-                border-top: 1px solid #000; 
-                width: 100%; 
+                border-top: 1px solid #383737; 
+                width: 90%;
                 margin: 25px auto 0 auto; 
             }
             
@@ -232,6 +235,11 @@
                 <div class="sign-box">
                     <div>Customer</div> 
                     <div class="sign-line">{{ \Illuminate\Support\Str::limit($trxHeader->customer_name, 15) }}</div>
+                </div>
+
+                <div class="sign-box">
+                    <div>Customer Service</div> 
+                    <div class="sign-line"></div>
                 </div>
 
                 <div class="sign-box">
