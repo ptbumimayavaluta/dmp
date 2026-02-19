@@ -45,7 +45,7 @@ class MutationController extends Controller
         // Filter User (Kasir yang bertugas)
         $activeCashiers = [];
         if ($user->role === 'admin' || $user->role === 'owner') {
-            $cashierIds = Transaction::where('status', 'done')->whereDate('created_at', $filterDate)
+            $cashierIds = Transaction::whereDate('created_at', $filterDate)
                             ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
                             ->distinct()->pluck('user_id');
             $activeCashiers = User::select('id', 'name')->whereIn('id', $cashierIds)->get();
@@ -59,7 +59,7 @@ class MutationController extends Controller
         $checkpointDate = $filterDate;
 
         // --- 3. TRANSAKSI HARIAN ---
-        $qTrx = Transaction::where('status', 'done')->whereDate('created_at', $filterDate);
+        $qTrx = Transaction::whereDate('created_at', $filterDate);
         if($branchId && $branchId != -1) $qTrx->where('branch_id', $branchId);
         if ($userId) $qTrx->where('user_id', $userId);
         
@@ -168,17 +168,17 @@ class MutationController extends Controller
         // ---------------------------------------------------------------------
         
         // A. Transaksi (Digunakan untuk Volume & Valas)
-        $qTrx = Transaction::where('status', 'done')->whereBetween('created_at', [$startDate, $endDate]);
+        $qTrx = Transaction::whereBetween('created_at', [$startDate, $endDate]);
         if($branchId && $branchId != -1) $qTrx->where('branch_id', $branchId);
         $trxAll = $qTrx->get();
         
         // B. Arus Kas Real (Tunai Only - SQL Optimized)
         // Menggunakan SQL Sum agar tidak membebani PHP looping
-        $realCashBuy = Transaction::where('status', 'done')->whereBetween('created_at', [$startDate, $endDate])
+        $realCashBuy = Transaction::whereBetween('created_at', [$startDate, $endDate])
                         ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
                         ->where('type', 'buy')->where('payment_method', 'CASH')->sum('total_idr');
 
-        $realCashSell = Transaction::where('status', 'done')->whereBetween('created_at', [$startDate, $endDate])
+        $realCashSell = Transaction::whereBetween('created_at', [$startDate, $endDate])
                         ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
                         ->where('type', 'sell')->where('payment_method', 'CASH')->sum('total_idr');
         
@@ -307,7 +307,7 @@ class MutationController extends Controller
         $bankAccounts = $this->getBankAccounts();
         $bankIds = $bankAccounts->pluck('id')->toArray();
 
-        $allBankTrx = Transaction::where('status', 'done')->whereIn('bank_account_id', $bankIds)
+        $allBankTrx = Transaction::whereIn('bank_account_id', $bankIds)
                         ->where('payment_method', 'TRANSFER')
                         ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
                         ->when($userId, fn($q) => $q->where('user_id', $userId)) 
@@ -357,21 +357,13 @@ class MutationController extends Controller
             $rateModal = $stockData['rate'];
 
             if (Carbon::parse($periodStart)->format('Y-m-d') > $checkpointDate) {
-                $prevStockTrx = Transaction::where('status', 'done')->where('currency', $code)->whereDate('created_at', '>=', $checkpointDate)->where('created_at', '<', $periodStart);
+                $prevStockTrx = Transaction::where('currency', $code)->whereDate('created_at', '>=', $checkpointDate)->where('created_at', '<', $periodStart);
                 if($branchId && $branchId != -1) $prevStockTrx->where('branch_id', $branchId);
                 $prevTrxGet = $prevStockTrx->get(); 
                 foreach($prevTrxGet as $pTrx) {
                     if ($pTrx->type == 'buy') {
-                         // [PERBAIKAN] Cek stok minus untuk gap filler
-                         if ($qtyAwal <= 0) {
-                             if ($pTrx->amount_foreign != 0) $rateModal = $pTrx->total_idr / $pTrx->amount_foreign;
-                             $qtyAwal += $pTrx->amount_foreign;
-                         } else {
-                             $totalVal = ($qtyAwal * $rateModal) + $pTrx->total_idr; 
-                             $totalQty = $qtyAwal + $pTrx->amount_foreign;
-                             if ($totalQty > 0) $rateModal = $totalVal / $totalQty; 
-                             $qtyAwal += $pTrx->amount_foreign;
-                         }
+                        $totalVal = ($qtyAwal * $rateModal) + $pTrx->total_idr; $totalQty = $qtyAwal + $pTrx->amount_foreign;
+                        if ($totalQty > 0) $rateModal = $totalVal / $totalQty; $qtyAwal += $pTrx->amount_foreign;
                     } elseif ($pTrx->type == 'sell') { $qtyAwal -= $pTrx->amount_foreign; }
                 }
             }
@@ -383,28 +375,11 @@ class MutationController extends Controller
 
             foreach ($trxCurr as $trx) {
                 if ($trx->type === 'buy') {
-                    if ($runningQty <= 0) {
-                        if ($trx->amount_foreign != 0) {
-                            $runningRate = $trx->total_idr / $trx->amount_foreign;
-                        }
-                    } else {
-                        $oldValuation = $runningQty * $runningRate; 
-                        $newBuyVal = $trx->total_idr; 
-                        $totalQty = $runningQty + $trx->amount_foreign;
-                        
-                        if ($totalQty != 0) { 
-                            $runningRate = ($oldValuation + $newBuyVal) / $totalQty; 
-                        } 
-                    }
-
-                    $runningQty += $trx->amount_foreign; 
-                    $beliQtyTotal += $trx->amount_foreign; 
-                    $beliIdrTotal += $trx->total_idr;
-                    
+                    $oldValuation = $runningQty * $runningRate; $newBuyVal = $trx->total_idr; $totalQty = $runningQty + $trx->amount_foreign;
+                    if ($totalQty != 0) { $runningRate = ($oldValuation + $newBuyVal) / $totalQty; } else { $runningRate = 0; }
+                    $runningQty += $trx->amount_foreign; $beliQtyTotal += $trx->amount_foreign; $beliIdrTotal += $trx->total_idr;
                 } elseif ($trx->type === 'sell') {
-                    $runningQty -= $trx->amount_foreign; 
-                    $jualQtyTotal += $trx->amount_foreign; 
-                    $jualIdrTotal += $trx->total_idr;
+                    $runningQty -= $trx->amount_foreign; $jualQtyTotal += $trx->amount_foreign; $jualIdrTotal += $trx->total_idr;
                 }
             }
             $qtyAkhir = $runningQty; $avgRateAkhir = $runningRate; $valEndItem = $qtyAkhir * $avgRateAkhir;
@@ -439,8 +414,8 @@ class MutationController extends Controller
             $capStocks = ($lastCap && $lastCap->forex_stocks) ? (is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks) : [];
 
             // OPTIMIZED SQL QUERY (SUM)
-            $cashIn = Transaction::where('status', 'done')->where('branch_id', $bId)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('created_at', '<', $targetDate . ' 00:00:00')->where('payment_method', 'CASH')->where('type', 'sell')->sum('total_idr');
-            $cashOut = Transaction::where('status', 'done')->where('branch_id', $bId)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('created_at', '<', $targetDate . ' 00:00:00')->where('payment_method', 'CASH')->where('type', 'buy')->sum('total_idr');
+            $cashIn = Transaction::where('branch_id', $bId)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('created_at', '<', $targetDate . ' 00:00:00')->where('payment_method', 'CASH')->where('type', 'sell')->sum('total_idr');
+            $cashOut = Transaction::where('branch_id', $bId)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('created_at', '<', $targetDate . ' 00:00:00')->where('payment_method', 'CASH')->where('type', 'buy')->sum('total_idr');
             $expenses = Expense::where('branch_id', $bId)->where('date', '>=', $dateCash)->where('date', '<', $targetDate)->sum('amount');
             $qMut = InternalMutation::where('branch_id', $bId)->where('transaction_date', '>=', $dateCash)->where('transaction_date', '<', $targetDate);
             $bankToCash = (clone $qMut)->where('type', 'bank_to_cash')->sum('amount');
@@ -457,21 +432,12 @@ class MutationController extends Controller
                 $avgRate = $sData['rate'];
                 
                 // Ambil gap transaksi
-                $trxGap = Transaction::where('status', 'done')->where('branch_id', $bId)->where('currency', $code)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('created_at', '<', $targetDate . ' 00:00:00')->orderBy('created_at')->get(); 
+                $trxGap = Transaction::where('branch_id', $bId)->where('currency', $code)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('created_at', '<', $targetDate . ' 00:00:00')->orderBy('created_at')->get(); 
                 
                 foreach ($trxGap as $t) {
                     if ($t->type == 'buy') {
-                        // [PERBAIKAN] Cek jika stok sebelumnya Minus/Kosong -> RESET RATE
-                        if ($qty <= 0) {
-                             if ($t->amount_foreign != 0) $avgRate = $t->total_idr / $t->amount_foreign;
-                             $qty += $t->amount_foreign;
-                        } else {
-                             // Logika Normal
-                             $valBefore = $qty * $avgRate; 
-                             $valNew = $t->total_idr; 
-                             $qty += $t->amount_foreign;
-                             if ($qty > 0) $avgRate = ($valBefore + $valNew) / $qty; else $avgRate = 0;
-                        }
+                        $valBefore = $qty * $avgRate; $valNew = $t->total_idr; $qty += $t->amount_foreign;
+                        if ($qty > 0) $avgRate = ($valBefore + $valNew) / $qty; else $avgRate = 0;
                     } else { $qty -= $t->amount_foreign; }
                 }
                 if (!isset($totalStocks[$code])) $totalStocks[$code] = ['qty'=>0, 'val'=>0];
