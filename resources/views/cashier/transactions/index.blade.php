@@ -479,11 +479,14 @@
 
         {{-- TOMBOL SUBMIT RAKSASA --}}
         <div class="mt-6 pb-4">
-            <button type="submit" class="w-full bg-primary text-white font-black py-4 md:py-5 rounded-2xl shadow-xl shadow-primary/30 hover:opacity-90 transition transform active:scale-[0.99] text-base md:text-lg uppercase tracking-widest flex justify-center items-center gap-3">
-                <svg class="w-6 h-6 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                KIRIM DATA KE ANTREAN KASIR SEKARANG
+            {{-- Tambahkan id="submitBtn" dan pisahkan icon dengan text pakai <span> --}}
+            <button type="submit" id="submitBtn" class="w-full bg-primary text-white font-black py-4 md:py-5 rounded-2xl shadow-xl shadow-primary/30 hover:opacity-90 transition transform active:scale-[0.99] text-base md:text-lg uppercase tracking-widest flex justify-center items-center gap-3">
+                <span id="btnIcon">
+                    <svg class="w-6 h-6 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                </span>
+                <span id="btnText">KIRIM DATA KE ANTREAN KASIR SEKARANG</span>
             </button>
-            <p class="text-center text-xs text-gray-400 mt-3 font-bold">*Data akan masuk ke antrean Kasir dan menunggu pembayaran fisik.</p>
+            <p class="text-center text-xs text-gray-400 mt-3 font-bold">*Data akan masuk ke antrean Kasir dan menunggu konfirmasi kasir</p>
         </div>
     </form>
     
@@ -500,7 +503,7 @@
         <div class="bg-gray-50 px-6 py-5 border-b border-gray-100 flex justify-between items-center">
             <h3 class="font-bold text-gray-700 text-sm uppercase tracking-widest flex items-center gap-2">
                 <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                Riwayat Ketikan Anda Hari Ini
+                Riwayat Transaksi Anda Hari Ini
             </h3>
         </div>
         <div class="overflow-hidden p-4 md:p-0">
@@ -741,8 +744,22 @@
         }
 
         document.addEventListener('DOMContentLoaded', function() {
-            document.getElementById('transactionForm').addEventListener('submit', function(e) {
+            const form = document.getElementById('transactionForm');
+            const submitBtn = document.getElementById('submitBtn');
+            const btnIcon = document.getElementById('btnIcon');
+            const btnText = document.getElementById('btnText');
+
+            form.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    return false;
+                }
+            });
+
+            form.addEventListener('submit', function(e) {
                 let currentType = document.getElementById('globalType').value;
+                
+                // Validasi Tipe
                 if (!currentType) {
                     e.preventDefault(); 
                     alert("⚠️ GAGAL KIRIM: ANDA BELUM MEMILIH TIPE TRANSAKSI (BUY/SELL)!");
@@ -750,6 +767,11 @@
                     return;
                 }
 
+                submitBtn.disabled = true; // Kunci tombol agar tidak bisa diklik 2x
+                submitBtn.classList.remove('hover:opacity-90', 'active:scale-[0.99]');
+                submitBtn.classList.add('opacity-70', 'cursor-not-allowed');
+                btnIcon.innerHTML = `<svg class="w-6 h-6 animate-spin text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
+                btnText.innerText = "MEMPROSES DATA...";
                 let inputs = this.querySelectorAll('input[name*="amount_foreign"]');
                 inputs.forEach(input => {
                     input.value = parseNumber(input.value); 
