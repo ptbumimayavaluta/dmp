@@ -82,8 +82,12 @@
                                 <span class="bg-blue-100 text-blue-700 py-1 px-3 rounded-full text-[10px] uppercase font-bold tracking-wider border border-blue-200 shadow-sm">
                                     ADMIN
                                 </span>
+                            @elseif($user->role === 'cs')
+                                <span class="bg-yellow-100 text-yellow-700 py-1 px-3 rounded-full text-[10px] uppercase font-bold tracking-wider border border-yellow-200 shadow-sm">
+                                    CUSTOMER SERVICE
+                                </span>
                             @else
-                                <span class="bg-green-100 text-green-700 py-1 px-3 rounded-full text-[10px] uppercase font-bold tracking-wider border border-green-200">
+                                <span class="bg-green-100 text-green-700 py-1 px-3 rounded-full text-[10px] uppercase font-bold tracking-wider border border-green-200 shadow-sm">
                                     STAFF KASIR
                                 </span>
                             @endif
@@ -117,11 +121,10 @@
                                 @php
                                     $currentUser = Auth::user();
                                     $isOwner = $currentUser->role === 'owner';
-                                    $isAdmin = $currentUser->role === 'admin';
+                                    $isAdminLogin = $currentUser->role === 'admin';
                                     
-                                    // Owner bisa edit siapa saja.
-                                    // Admin hanya bisa edit Kasir & Diri Sendiri.
-                                    $canEdit = $isOwner || ($isAdmin && $user->role === 'cashier') || ($currentUser->id === $user->id);
+                                    // Admin diizinkan mengedit Kasir dan CS
+                                    $canEdit = $isOwner || ($isAdminLogin && in_array($user->role, ['cashier', 'cs'])) || ($currentUser->id === $user->id);
                                 @endphp
 
                                 @if($canEdit)
@@ -136,15 +139,13 @@
 
                                 {{-- LOGIKA HAPUS: --}}
                                 @php
-                                    // User target bukan Owner & bukan diri sendiri
                                     $isTargetSafe = ($user->role !== 'owner' && $user->id !== 1 && $user->id !== $currentUser->id);
-                                    
                                     $canDelete = false;
                                     if ($isTargetSafe) {
                                         if ($isOwner) {
-                                            $canDelete = true; // Owner bisa hapus Admin & Kasir
-                                        } elseif ($isAdmin && $user->role === 'cashier') {
-                                            $canDelete = true; // Admin hanya bisa hapus Kasir
+                                            $canDelete = true; 
+                                        } elseif ($isAdminLogin && in_array($user->role, ['cashier', 'cs'])) {
+                                            $canDelete = true; // Admin diizinkan menghapus Kasir dan CS
                                         }
                                     }
                                 @endphp

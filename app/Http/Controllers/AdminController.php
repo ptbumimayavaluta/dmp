@@ -32,7 +32,7 @@ class AdminController extends Controller
         $branchId = $request->input('branch_id'); 
 
         // Logika Hak Akses
-        if ($user->role == 'cashier') {
+        if ($user->role == 'cashier' || $user->role == 'cs') {
             $myBranchId = $user->branch_id ?? ($user->branches->first()->id ?? null);
             if (!$myBranchId) {
                 $branchId = -1;
@@ -59,6 +59,7 @@ class AdminController extends Controller
         
         // Menggunakan SQL Aggregate langsung, tidak perlu get() lalu count()
         $stats = Transaction::selectRaw('COUNT(*) as count, SUM(CASE WHEN type="buy" THEN total_idr ELSE 0 END) as buy_idr, SUM(CASE WHEN type="sell" THEN total_idr ELSE 0 END) as sell_idr')
+            ->where('status', 'done') // <--- TAMBAH INI
             ->whereDate('created_at', $today)
             ->whereIn('branch_id', $targetBranchIds)
             ->first();
@@ -92,10 +93,11 @@ class AdminController extends Controller
             // [OPTIMASI SQL] Ambil Summary Transaksi langsung via SQL Group By
             // Tidak mengambil raw data transaksi (ribuan baris), hanya mengambil rekapnya (puluhan baris)
             $trxSums = Transaction::where('branch_id', $bId)
+                        ->where('status', 'done') // <--- TAMBAH INI
                         ->where('created_at', '>=', $capDate . ' 00:00:00')
                         ->selectRaw('currency, type, SUM(amount_foreign) as total_qty, SUM(total_idr) as total_val')
                         ->groupBy('currency', 'type')
-                        ->get(); // Hasilnya kecil, aman di memori
+                        ->get();
 
             // Hitung Saldo Akhir Cabang Ini
             foreach ($allCurrencies as $curr) {
@@ -165,6 +167,7 @@ class AdminController extends Controller
             // Gunakan SUM langsung di SQL, jangan load data
             $trxCash = Transaction::selectRaw('SUM(CASE WHEN type="sell" THEN total_idr ELSE 0 END) as cash_in, SUM(CASE WHEN type="buy" THEN total_idr ELSE 0 END) as cash_out')
                 ->where('branch_id', $bId)
+                ->where('status', 'done') // <--- TAMBAH INI
                 ->where('created_at', '>=', $dateCash . ' 00:00:00')
                 ->first();
             
@@ -285,7 +288,7 @@ class AdminController extends Controller
     public function userIndex()
     {
         $users = User::where('role', '!=', 'owner')
-                    ->orderByRaw("FIELD(role, 'admin', 'cashier')")
+                    ->orderByRaw("FIELD(role, 'admin', 'cs', 'cashier')")
                     ->orderBy('name', 'asc')
                     ->get();
 
@@ -305,8 +308,8 @@ class AdminController extends Controller
             'username' => ['required', 'string', 'max:255', 'unique:users'],
             'email' => ['required', 'email', 'unique:users'],
             'password' => ['required', 'confirmed', 'min:8'],
-            'role' => ['required', 'in:admin,cashier'], 
-            'branches' => $request->role === 'cashier' ? ['required', 'array'] : ['nullable'],
+            'role' => ['required', 'in:admin,cashier,cs'], 
+            'branches' => in_array($request->role, ['cashier', 'cs']) ? ['required', 'array'] : ['nullable'],
         ]);
 
         $user = new User();
@@ -316,13 +319,11 @@ class AdminController extends Controller
         $user->password = Hash::make($request->password);
         $user->role = $request->role; 
         
-        if ($request->role === 'cashier' && $request->has('branches')) {
-            $user->branch_id = $request->branches[0]; 
-        }
-
+        // 1. Simpan data utama user TANPA branch_id
         $user->save();
 
-        if ($request->role === 'cashier' && $request->has('branches')) {
+        // 2. Hubungkan User dengan Cabang via Pivot Table (Murni pakai sync)
+        if (in_array($request->role, ['cashier', 'cs']) && $request->has('branches')) {
             $user->branches()->sync($request->branches);
         }
 
@@ -375,22 +376,18 @@ class AdminController extends Controller
 
         if ($request->filled('password')) {
             $request->validate([
-                'password' => ['confirmed', Rules\Password::defaults()],
+                'password' => ['confirmed', \Illuminate\Validation\Rules\Password::defaults()],
             ]);
             $dataToUpdate['password'] = Hash::make($request->password);
         }
 
         $user->update($dataToUpdate);
 
+        // Update relasi cabang via Pivot Table (Murni pakai sync/detach, TANPA branch_id)
         if ($request->has('branches')) {
             $user->branches()->sync($request->branches);
-            $mainBranch = $request->branches[0]; 
-            $user->branch_id = $mainBranch;
-            $user->save(); 
         } else {
             $user->branches()->detach(); 
-            $user->branch_id = null;
-            $user->save();
         }
 
         return redirect()->route('admin.users.index')

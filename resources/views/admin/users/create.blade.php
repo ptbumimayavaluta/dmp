@@ -15,23 +15,32 @@
         <form action="{{ route('admin.users.store') }}" method="POST">
             @csrf
             
-            {{-- PILIH ROLE (ADMIN / KASIR) --}}
+            {{-- PILIH ROLE (ADMIN / CS / KASIR) --}}
             <div class="mb-6">
                 <label class="block text-sm font-bold text-gray-700 mb-2">Tipe Akun (Role)</label>
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {{-- Opsi Kasir --}}
                     <label class="cursor-pointer">
                         <input type="radio" name="role" value="cashier" x-model="role" class="peer sr-only">
-                        <div class="rounded-lg border-2 border-gray-200 p-4 hover:bg-gray-50 peer-checked:border-secondary peer-checked:bg-yellow-50 transition text-center">
+                        <div class="h-full rounded-lg border-2 border-gray-200 p-4 hover:bg-gray-50 peer-checked:border-secondary peer-checked:bg-yellow-50 transition text-center flex flex-col justify-center">
                             <div class="font-bold text-gray-700 peer-checked:text-yellow-800">STAFF KASIR</div>
-                            <div class="text-xs text-gray-500 mt-1">Input Transaksi & Shift</div>
+                            <div class="text-xs text-gray-500 mt-1">Eksekutor Transaksi & Uang</div>
+                        </div>
+                    </label>
+
+                    {{-- Opsi CS (BARU) --}}
+                    <label class="cursor-pointer">
+                        <input type="radio" name="role" value="cs" x-model="role" class="peer sr-only">
+                        <div class="h-full rounded-lg border-2 border-gray-200 p-4 hover:bg-gray-50 peer-checked:border-green-500 peer-checked:bg-green-50 transition text-center flex flex-col justify-center">
+                            <div class="font-bold text-gray-700 peer-checked:text-green-800">CUSTOMER SERVICE</div>
+                            <div class="text-xs text-gray-500 mt-1">Input Data Nasabah (Maker)</div>
                         </div>
                     </label>
 
                     {{-- Opsi Admin --}}
                     <label class="cursor-pointer">
                         <input type="radio" name="role" value="admin" x-model="role" class="peer sr-only">
-                        <div class="rounded-lg border-2 border-gray-200 p-4 hover:bg-gray-50 peer-checked:border-primary peer-checked:bg-blue-50 transition text-center">
+                        <div class="h-full rounded-lg border-2 border-gray-200 p-4 hover:bg-gray-50 peer-checked:border-primary peer-checked:bg-blue-50 transition text-center flex flex-col justify-center">
                             <div class="font-bold text-gray-700 peer-checked:text-blue-900">ADMIN / DIREKSI</div>
                             <div class="text-xs text-gray-500 mt-1">Full Akses & Laporan</div>
                         </div>
@@ -85,7 +94,7 @@
                 AREA INI HANYA MUNCUL JIKA ROLE == CASHIER 
                 Kita gunakan x-show dan x-transition dari Alpine.js
             --}}
-            <div x-show="role === 'cashier'" x-transition 
+            <div x-show="role === 'cashier' || role === 'cs'" x-transition 
                  class="mb-8 bg-gray-50 p-4 rounded-lg border border-gray-200 relative">
                 
                 {{-- Panah kecil --}}

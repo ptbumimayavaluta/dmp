@@ -19,6 +19,7 @@ class Transaction extends Model
         'user_id',
         'shift_id',
         'no_nota',
+        'status',
         
         // --- DATA NASABAH UTAMA ---
         'customer_type',

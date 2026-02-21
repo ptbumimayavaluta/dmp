@@ -9,7 +9,7 @@
     </a>
 
     <div class="bg-white rounded-2xl shadow-lg border-t-4 border-yellow-500 p-8">
-        <h1 class="text-2xl font-bold text-primary mb-6">Edit Data Kasir</h1>
+        <h1 class="text-2xl font-bold text-primary mb-6">Edit Data Pengguna</h1>
         
         <form action="{{ route('admin.users.update', $user->id) }}" method="POST">
             @csrf

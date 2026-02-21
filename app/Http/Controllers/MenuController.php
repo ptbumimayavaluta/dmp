@@ -33,7 +33,8 @@ class MenuController extends Controller
 
         // Query Utama (Eager Loading untuk performa)
         $query = Transaction::query()
-            ->with(['branch:id,name', 'user:id,name']) 
+            ->with(['branch:id,name', 'user:id,name'])
+            ->where('status', 'done') 
             ->select(
                 'id', 'transaction_code', 'branch_id', 'user_id', 'created_at',
                 'no_nota', 'type', 'currency', 'amount_foreign', 'rate', 'total_idr',
@@ -363,7 +364,8 @@ class MenuController extends Controller
                         DB::raw('COUNT(*) as freq'), 
                         DB::raw('SUM(total_idr) as total_volume')
                     )
-                    ->whereDate('created_at', $date) // Filter Harian
+                    ->where('status', 'done') // <--- KUNCI ANTI BOCOR: Sembunyikan Antrean dari Analisa KYC
+                    ->whereDate('created_at', $date) 
                     ->whereNotNull('customer_name');
 
         // 4. Filter Cabang (Sesuai Role)

@@ -29,9 +29,11 @@ use Illuminate\Support\Facades\Auth;
 // 1. ROOT (Penyortir Otomatis)
 Route::get('/', function () {
     if (Auth::check()) {
-        return in_array(Auth::user()->role, ['admin', 'owner']) 
-            ? redirect()->route('admin.dashboard') 
-            : redirect()->route('cashier.dashboard');
+        $role = Auth::user()->role;
+        if (in_array($role, ['admin', 'owner'])) return redirect()->route('admin.dashboard');
+        
+        // JIKA CS ATAU KASIR, KEDUANYA DIARAHKAN KE HALAMAN PILIH CABANG
+        return redirect()->route('cashier.dashboard'); 
     }
     return redirect()->route('login');
 });
@@ -46,6 +48,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware(['auth'])->group(function () {
     
     Route::post('logout', [LoginController::class, 'logout'])->name('logout');
+    Route::get('logout', [LoginController::class, 'logout']);
 
     // --- A. FITUR PROFILE ---
     Route::get('/settings', [ProfileController::class, 'edit'])->name('settings.index'); 
@@ -183,24 +186,43 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // ====================================================
-    // 6. AREA KHUSUS KASIR
+    // 5. AREA KHUSUS CUSTOMER SERVICE (CS)
     // ====================================================
-    Route::middleware(['auth', CheckRole::class.':cashier'])->group(function() {
+    Route::middleware(['auth', CheckRole::class.':cs'])->group(function() {
+        Route::prefix('cs/transaction')->group(function() {
+            Route::get('/', [TransactionController::class, 'createPending'])->name('cs.transaction.create');
+            Route::post('/store', [TransactionController::class, 'storePending'])->name('cs.transaction.store');
+            Route::get('/search-customers', [TransactionController::class, 'searchCustomers'])->name('cs.search.customers');
+        });
+    });
+
+    // ====================================================
+    // 6. AREA PILIH CABANG (BISA DIAKSES KASIR & CS)
+    // ====================================================
+    Route::middleware(['auth', CheckRole::class.':cashier,cs'])->group(function() {
         
         Route::get('/cashier', [CashierController::class, 'index'])->name('cashier.dashboard');
-        Route::post('/cashier/branch', [CashierController::class, 'storeBranch'])->name('cashier.store-branch');
         
+        // Alias agar terhindar dari error Route [cashier.index] not defined
+        Route::get('/cashier-home', [CashierController::class, 'index'])->name('cashier.index'); 
+        
+        // Rute POST ini sekarang sudah mengizinkan "cs" untuk lewat
+        Route::post('/cashier/branch', [CashierController::class, 'storeBranch'])->name('cashier.store-branch');
+    });
+
+    // ====================================================
+    // 7. AREA KHUSUS KASIR (BUKA SHIFT & ANTREAN)
+    // ====================================================
+    Route::middleware(['auth', CheckRole::class.':cashier'])->group(function() {
         Route::get('/cashier/open-shift', [CashierController::class, 'createShift'])->name('cashier.shift.create'); 
         Route::post('/cashier/open-shift', [CashierController::class, 'storeShift'])->name('cashier.shift.store');  
 
         Route::prefix('transaction')->group(function() {
-            Route::get('/', [TransactionController::class, 'index'])->name('transaction.index');
-            Route::get('/search-customers', [TransactionController::class, 'searchCustomers'])->name('transaction.search.customers'); 
-            Route::post('/store', [TransactionController::class, 'store'])->name('transaction.store');
-            Route::post('/end-shift', [TransactionController::class, 'endShift'])->name('transaction.endShift'); 
+            Route::get('/queue', [TransactionController::class, 'queue'])->name('transaction.index'); 
+            Route::post('/process/{no_nota}', [TransactionController::class, 'processQueue'])->name('transaction.process');
             Route::delete('/{id}', [TransactionController::class, 'destroy'])->name('transaction.destroy'); 
+            Route::post('/end-shift', [TransactionController::class, 'endShift'])->name('transaction.endShift'); 
         });
-        
     });
             // Khusus upate jurnal dan buku besar jika ada error
     // Route::get('/fix-jurnal', [JournalController::class, 'syncTransactionsToJournal']);

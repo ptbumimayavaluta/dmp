@@ -30,6 +30,7 @@
 </head>
 <body class="bg-gradient-to-br from-primary to-[#051a33] h-screen flex flex-col items-center justify-center relative overflow-hidden text-white">
 
+    {{-- Efek Pattern Grid Latar Belakang --}}
     <div class="absolute inset-0 opacity-5 pointer-events-none">
         <svg class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
             <defs>
@@ -43,18 +44,29 @@
 
     <div class="z-10 w-full max-w-5xl px-6 flex flex-col h-full py-10">
         
+        {{-- HEADER WELCOME --}}
         <div class="text-center mb-10 flex-none">
             <div class="inline-flex items-center justify-center w-16 h-16 bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl shadow-2xl mb-6">
-                <img src="{{ asset('img/cbl.png') }}" alt="Logo" class="w-10 h-10 object-contain drop-shadow-md">
+                <img src="{{ asset('img/dmp.png') }}" alt="Logo" class="w-10 h-10 object-contain drop-shadow-md">
             </div>
-            <h1 class="text-3xl md:text-4xl font-bold tracking-tight mb-2">
-                Halo, <span class="text-secondary">{{ Auth::user()->name }}</span>
+            
+            <h1 class="text-3xl md:text-4xl font-bold tracking-tight mb-3 flex flex-col md:flex-row items-center justify-center gap-3">
+                <span>Halo, <span class="text-secondary">{{ Auth::user()->name }}</span></span>
+                
+                {{-- BADGE JABATAN DINAMIS --}}
+                @if(Auth::user()->role === 'cs')
+                    <span class="text-[10px] bg-green-500/20 text-green-400 border border-green-500/30 px-3 py-1.5 rounded-md tracking-widest uppercase">CUSTOMER SERVICE</span>
+                @else
+                    <span class="text-[10px] bg-blue-500/20 text-blue-400 border border-blue-500/30 px-3 py-1.5 rounded-md tracking-widest uppercase">STAFF KASIR</span>
+                @endif
             </h1>
+            
             <p class="text-blue-200/80 text-sm md:text-base font-light max-w-lg mx-auto">
                 Silakan pilih lokasi kantor cabang tempat Anda bertugas hari ini.
             </p>
         </div>
 
+        {{-- GRID PILIHAN CABANG --}}
         <div class="flex-1 overflow-y-auto custom-scrollbar px-2 -mx-2">
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-5 pb-4">
                 @foreach($branches as $branch)
@@ -84,7 +96,12 @@
                         </div>
 
                         <div class="pt-4 border-t border-white/10 group-hover:border-gray-100 flex items-center text-xs font-bold text-secondary group-hover:text-primary transition-colors">
-                            <span>Masuk Kasir</span>
+                            {{-- TEKS TOMBOL DINAMIS SESUAI JABATAN --}}
+                            @if(Auth::user()->role === 'cs')
+                                <span>Buka Layar Input CS</span>
+                            @else
+                                <span>Buka Shift Kasir</span>
+                            @endif
                             <svg class="w-3 h-3 ml-2 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
                         </div>
                     </button>
@@ -93,6 +110,7 @@
             </div>
         </div>
 
+        {{-- FOOTER / LOGOUT --}}
         <div class="flex-none pt-8 text-center">
             <form method="POST" action="{{ route('logout') }}">
                 @csrf

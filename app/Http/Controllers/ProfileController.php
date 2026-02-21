@@ -28,12 +28,13 @@ class ProfileController extends Controller
         // 1. Validasi Input
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            // Email boleh sama dengan punya sendiri, tapi gak boleh sama dengan orang lain
+            'username' => ['required', 'string', 'max:255', 'unique:users,username,'.$user->id],
             'email' => ['nullable', 'email', 'unique:users,email,'.$user->id], 
         ]);
 
         // 2. Update Data Dasar
         $user->name = strtoupper($request->name);
+        $user->username = $request->username;
         $user->email = $request->email;
 
         // 3. Update Password (Hanya jika diisi)

@@ -9,10 +9,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 class CheckRole
 {
-    /**
-     * Handle an incoming request.
-     * Perhatikan '...$roles' (Titik Tiga) -> Ini WAJIB agar bisa baca 'admin,owner'
-     */
     public function handle(Request $request, Closure $next, ...$roles): Response
     {
         // 1. Cek Login
@@ -22,14 +18,15 @@ class CheckRole
 
         $user = Auth::user();
 
-        // 2. CEK SAKTI: Apakah role user ada di daftar yang diizinkan?
-        // Contoh: Apakah 'owner' ada di dalam ['admin', 'owner']? -> YA!
+        // 2. Jika role sesuai dengan rute yang diminta, persilakan masuk
         if (in_array($user->role, $roles)) {
             return $next($request);
         }
 
-        // 3. JIKA DITOLAK, LEMPAR SESUAI HAKNYA
-        // Jangan asal lempar biar gak looping
+        // 3. JIKA DITOLAK (NYASAR), KEMBALIKAN KE RUANGAN MASING-MASING
+        if ($user->role === 'cs') {
+            return redirect()->route('cashier.dashboard');
+        }
         
         if ($user->role === 'cashier') {
             return redirect()->route('cashier.dashboard');
@@ -39,7 +36,7 @@ class CheckRole
             return redirect()->route('admin.dashboard');
         }
 
-        // Default (Misal user aneh/hacker) -> Logout
+        // Default (Jika rolenya tidak dikenali) -> Logout
         return redirect('logout');
     }
 }

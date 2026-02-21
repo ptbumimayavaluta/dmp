@@ -5,187 +5,182 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Branch;
 use App\Models\Shift;
-use App\Models\InitialCapital; 
-use App\Models\Transaction;    
-use App\Models\Expense; 
-use App\Models\InternalMutation; // [WAJIB] Tambahkan Model Mutasi       
+use App\Models\Transaction;
+use App\Models\InitialCapital;
+use App\Models\InternalMutation;
+use App\Models\Expense;
 use Illuminate\Support\Facades\Auth;
 
 class CashierController extends Controller
 {
-    // =================================================================
-    // 1. HALAMAN UTAMA KASIR (GATEWAY)
-    // =================================================================
+    /**
+     * ========================================================
+     * 1. HALAMAN PILIH CABANG (Akses: Kasir & CS)
+     * ========================================================
+     */
     public function index()
     {
         $user = Auth::user();
         
-        // Cek apakah user SUDAH punya shift OPEN?
-        $existingShift = Shift::where('user_id', $user->id)
-                        ->where('status', 'open')
-                        ->first();
+        // Ambil daftar cabang khusus untuk user yang sedang login (Kasir / CS)
+        // Menggunakan relasi pivot branches() yang sudah kita buat sebelumnya
+        $branches = $user->branches;
 
-        if ($existingShift) {
-            // Re-set session jaga-jaga kalau hilang (misal clear cache)
-            session([
-                'shift_id' => $existingShift->id,
-                'branch_id' => $existingShift->branch_id,
-                'selected_branch_id' => $existingShift->branch_id // Konsistensi
-            ]);
-            return redirect()->route('transaction.index');
+        // Jika user belum ditugaskan ke cabang mana pun oleh Admin
+        if ($branches->isEmpty()) {
+            Auth::logout();
+            return redirect()->route('login')->with('error', 'Akun Anda belum ditugaskan ke cabang mana pun oleh Admin.');
         }
 
-        // AUTO-SELECT CABANG: Jika kasir cuma punya 1 akses
-        if ($user->role == 'cashier') {
-            // Ambil dari relasi branches (pastikan user punya minimal 1)
-            $userBranchCount = $user->branches->count();
-            
-            if ($userBranchCount == 1) {
-                $branch = $user->branches->first();
-                session(['selected_branch_id' => $branch->id]);
-                return redirect()->route('cashier.shift.create');
-            } elseif ($userBranchCount == 0) {
-                 return abort(403, 'AKUN ANDA BELUM DIHUBUNGKAN KE CABANG MANAPUN. HUBUNGI ADMIN.');
-            }
-        }
-
-        // Jika Admin/Owner/Kasir Multi-Cabang
-        $branches = ($user->role == 'admin' || $user->role == 'owner') 
-                    ? Branch::all() 
-                    : $user->branches;
-
-        return view('cashier.select-branch', compact('branches'));
+        // Arahkan ke halaman pemilihan cabang (Sesuaikan nama folder view jika berbeda)
+        // Umumnya bernama 'cashier.select-branch' atau 'select-branch'
+        return view('cashier.select-branch', compact('branches')); 
     }
 
-    // =================================================================
-    // 2. PROSES PILIH CABANG
-    // =================================================================
+    /**
+     * ========================================================
+     * 2. SIMPAN LOKASI & PENYORTIR JALUR (Akses: Kasir & CS)
+     * ========================================================
+     */
     public function storeBranch(Request $request)
     {
-        $request->validate(['branch_id' => 'required|exists:branches,id']);
-        session(['selected_branch_id' => $request->branch_id]);
+        $request->validate([
+            'branch_id' => 'required|exists:branches,id',
+        ]);
+
+        $branch = Branch::findOrFail($request->branch_id);
+
+        // Simpan identitas cabang ke Memori Sesi (Session)
+        session([
+            'branch_id' => $branch->id,
+            'branch_name' => $branch->name,
+        ]);
+
+        // LOGIKA PENYORTIR:
+        // Jika CS, langsung lompat ke Form Input Nasabah (Membypass fitur Shift Kasir)
+        if (Auth::user()->role === 'cs') {
+            return redirect()->route('cs.transaction.create');
+        }
+
+        // Jika Kasir, lanjut ke halaman Buka Shift (Hitung Saldo Laci)
         return redirect()->route('cashier.shift.create');
     }
 
-    // =================================================================
-    // 3. TAMPILKAN KONFIRMASI BUKA SHIFT
-    // =================================================================
+    /**
+     * ========================================================
+     * 3. HALAMAN BUKA SHIFT (Akses: KHUSUS KASIR)
+     * ========================================================
+     */
     public function createShift()
     {
-        // Cek Shift Lagi (Double Protection)
-        $existingShift = Shift::where('user_id', Auth::id())
-                        ->where('status', 'open')
-                        ->first();
-        
-        if ($existingShift) {
+        $branchId = session('branch_id');
+        if (!$branchId) {
+            return redirect()->route('cashier.dashboard')->with('error', 'Pilih cabang terlebih dahulu!');
+        }
+
+        $branch = Branch::findOrFail($branchId);
+
+        // Cek apakah Kasir ini masih memiliki shift yang "Menggantung" / Lupa ditutup
+        $activeShift = Shift::where('user_id', Auth::id())
+                            ->where('branch_id', $branchId)
+                            ->where('status', 'open')
+                            ->first();
+                            
+        if ($activeShift) {
+            // Langsung pulihkan sesi dan arahkan ke layar antrean
+            session(['shift_id' => $activeShift->id]);
             return redirect()->route('transaction.index');
         }
 
-        // Cek Session Branch
-        if (!session()->has('selected_branch_id')) {
-            return redirect()->route('cashier.index'); 
+        // Menghitung Saldo Awal (Fisik) Kasir Cabang Terkini
+        $currentSaldo = 0;
+        $lastCap = InitialCapital::where('branch_id', $branchId)->orderBy('date', 'desc')->first();
+        
+        if ($lastCap) {
+            $startCash = $lastCap->amount;
+            $dateCash = $lastCap->date;
+            
+            $trxCash = Transaction::selectRaw('SUM(CASE WHEN type="sell" THEN total_idr ELSE 0 END) as cash_in, SUM(CASE WHEN type="buy" THEN total_idr ELSE 0 END) as cash_out')
+                ->where('branch_id', $branchId)
+                ->where('status', 'done') // <--- KUNCI ANTI BOCOR: Abaikan Antrean CS!
+                ->where('created_at', '>=', $dateCash . ' 00:00:00')
+                ->first();
+            
+            $cashIn = $trxCash->cash_in ?? 0;
+            $cashOut = $trxCash->cash_out ?? 0;
+
+            $expenses = Expense::where('branch_id', $branchId)->where('date', '>=', $dateCash)->sum('amount');
+            
+            $mutations = InternalMutation::selectRaw('type, SUM(amount) as total')
+                ->where('branch_id', $branchId)
+                ->where('transaction_date', '>=', $dateCash)
+                ->groupBy('type')
+                ->pluck('total', 'type');
+
+            $bankToCash = $mutations['bank_to_cash'] ?? 0;
+            $cashToBank = $mutations['cash_to_bank'] ?? 0;
+            
+            $currentSaldo = ($startCash + $cashIn - $cashOut - $expenses + $bankToCash - $cashToBank);
         }
 
-        $branchId = session('selected_branch_id');
-        $branch = Branch::find($branchId);
-
-        if (!$branch) {
-            session()->forget('selected_branch_id');
-            return redirect()->route('cashier.index')->withErrors(['msg' => 'Cabang tidak valid.']);
-        }
-
-        // Hitung Saldo Real (Termasuk Mutasi & Pengeluaran)
-        $currentSaldo = $this->calculateLiveBalance($branchId);
-
+        // Tampilkan halaman modal shift (Sesuaikan nama folder view jika berbeda)
         return view('cashier.create-shift', compact('branch', 'currentSaldo'));
     }
 
-    // =================================================================
-    // 4. PROSES SIMPAN SHIFT BARU
-    // =================================================================
+    /**
+     * ========================================================
+     * 4. PROSES MEMBUKA SHIFT (Akses: KHUSUS KASIR)
+     * ========================================================
+     */
     public function storeShift(Request $request)
     {
-        // Cegah Double Submit
-        $existingShift = Shift::where('user_id', Auth::id())->where('status', 'open')->first();
-        if ($existingShift) {
-            return redirect()->route('transaction.index');
+        $branchId = session('branch_id');
+        if (!$branchId) {
+            return redirect()->route('cashier.dashboard');
         }
 
-        $branchId = session('selected_branch_id');
+        // Hitung ulang saldo laci untuk direkam ke database sebagai 'start_cash'
+        $currentSaldo = 0;
+        $lastCap = InitialCapital::where('branch_id', $branchId)->orderBy('date', 'desc')->first();
         
-        // Hitung ulang saldo di backend (Security)
-        $currentSaldo = $this->calculateLiveBalance($branchId);
+        if ($lastCap) {
+            $startCash = $lastCap->amount;
+            $dateCash = $lastCap->date;
+            
+            $trxCash = Transaction::selectRaw('SUM(CASE WHEN type="sell" THEN total_idr ELSE 0 END) as cash_in, SUM(CASE WHEN type="buy" THEN total_idr ELSE 0 END) as cash_out')
+                ->where('branch_id', $branchId)
+                ->where('created_at', '>=', $dateCash . ' 00:00:00')
+                ->first();
+            
+            $cashIn = $trxCash->cash_in ?? 0;
+            $cashOut = $trxCash->cash_out ?? 0;
 
-        // Buat Shift
+            $expenses = Expense::where('branch_id', $branchId)->where('date', '>=', $dateCash)->sum('amount');
+            
+            $mutations = InternalMutation::selectRaw('type, SUM(amount) as total')
+                ->where('branch_id', $branchId)
+                ->where('transaction_date', '>=', $dateCash)
+                ->groupBy('type')
+                ->pluck('total', 'type');
+
+            $bankToCash = $mutations['bank_to_cash'] ?? 0;
+            $cashToBank = $mutations['cash_to_bank'] ?? 0;
+            
+            $currentSaldo = ($startCash + $cashIn - $cashOut - $expenses + $bankToCash - $cashToBank);
+        }
+
+        // Rekam Shift Baru ke Database
         $shift = Shift::create([
             'user_id' => Auth::id(),
             'branch_id' => $branchId,
             'start_time' => now(),
-            'start_cash' => $currentSaldo, 
-            'expected_cash' => $currentSaldo, 
-            'status' => 'open',
+            'start_cash' => $currentSaldo,
+            'status' => 'open'
         ]);
 
-        // Set Session
-        session([
-            'shift_id' => $shift->id,
-            'branch_id' => $shift->branch_id,
-            'branch_name' => $shift->branch->name ?? 'CABANG',
-        ]);
+        // Simpan ID shift ke session memori agar kasir bisa mengeksekusi antrean
+        session(['shift_id' => $shift->id]);
 
-        return redirect()->route('transaction.index')->with('success', 'Shift Dibuka! Selamat Bekerja.');
-    }
-
-    // =================================================================
-    // 5. HELPER: HITUNG SALDO (FIXED LOGIC)
-    // =================================================================
-    private function calculateLiveBalance($branchId)
-    {
-        $today = date('Y-m-d'); // Sebenarnya saldo berjalan itu akumulasi selamanya, tapi start pointnya Modal Terakhir
-
-        // 1. Ambil Modal Awal Terakhir (Checkpoint)
-        $lastCapital = InitialCapital::where('branch_id', $branchId)
-                        ->whereDate('date', '<=', $today) // Ambil yang paling baru (sebelum atau hari ini)
-                        ->orderBy('date', 'desc')
-                        ->orderBy('id', 'desc') // Jaga-jaga ada 2 modal di hari sama
-                        ->first();
-
-        // Start Point (Uang di Brankas saat bos kasih modal terakhir)
-        $saldo = $lastCapital ? $lastCapital->amount : 0;
-        $checkpointDate = $lastCapital ? $lastCapital->date : '2000-01-01'; // Default masa lalu
-
-        // 2. Transaksi Tunai (HANYA CASH) - Sejak Checkpoint
-        // Note: Pakai created_at >= checkpoint 00:00:00
-        $transactions = Transaction::where('branch_id', $branchId)
-                        ->where('created_at', '>=', $checkpointDate . ' 00:00:00')
-                        ->where('payment_method', 'CASH') 
-                        ->get(); 
-        
-        $cashIn = $transactions->where('type', 'sell')->sum('total_idr');
-        $cashOut = $transactions->where('type', 'buy')->sum('total_idr');
-
-        // 3. Biaya Operasional (Mengurangi Kas)
-        $expenses = Expense::where('branch_id', $branchId)
-                    ->where('date', '>=', $checkpointDate)
-                    ->sum('amount');
-
-        // 4. [FIXED] Mutasi Internal (Bank <-> Kas)
-        // Ini SANGAT PENTING. Kalau bos ambil duit (Setor ke Bank), kasir harus tahu.
-        // Kalau bos nambah duit (Tarik dari Bank), kasir juga harus tahu.
-        
-        // Ambil mutasi sejak checkpoint
-        $mutations = InternalMutation::where('branch_id', $branchId)
-                    ->where('transaction_date', '>=', $checkpointDate)
-                    ->get();
-
-        // a. Tarik Tunai dari Bank (Uang Masuk ke Kasir)
-        $bankToCash = $mutations->where('type', 'bank_to_cash')->sum('amount');
-
-        // b. Setor Tunai ke Bank (Uang Keluar dari Kasir)
-        $cashToBank = $mutations->where('type', 'cash_to_bank')->sum('amount');
-
-        // RUMUS AKHIR:
-        // Saldo Awal + (Jual - Beli) - Biaya + (Terima Duit Bos - Setor Duit Bos)
-        return $saldo + ($cashIn - $cashOut) - $expenses + ($bankToCash - $cashToBank);
+        return redirect()->route('transaction.index')->with('success', 'Shift kasir berhasil dibuka!');
     }
 }
