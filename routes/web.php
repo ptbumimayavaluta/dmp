@@ -208,6 +208,11 @@ Route::middleware(['auth'])->group(function () {
         
         // Rute POST ini sekarang sudah mengizinkan "cs" untuk lewat
         Route::post('/cashier/branch', [CashierController::class, 'storeBranch'])->name('cashier.store-branch');
+
+        // JARING PENANGKAP ERROR HP (Fallback GET)
+        Route::get('/cashier/branch', function () {
+            return redirect()->route('cashier.dashboard')->with('error', 'Sesi dimuat ulang. Silakan pilih kantor cabang kembali.');
+        });
     });
 
     // ====================================================
