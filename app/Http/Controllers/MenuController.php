@@ -179,16 +179,14 @@ class MenuController extends Controller
             foreach ($existingTransactions as $trx) {
                 
                 // Cari data item yang sesuai di input form berdasarkan ID
-                // Input form 'items' berbentuk array: items[0][id], items[0][amount], dll.
                 $inputItem = collect($request->items)->firstWhere('id', $trx->id);
 
                 if ($inputItem) {
                     // Hitung total baru
                     $newTotalIDR = $inputItem['amount_foreign'] * $inputItem['rate'];
 
-                    // 1. Update Data Header (Disamakan semua baris)
+                    // 1. Update Data Header (KECUALI created_at)
                     $trx->fill([
-                        'created_at'          => $request->created_at,
                         'no_nota'             => strtoupper($request->no_nota),
                         'customer_type'       => $request->customer_type, 
                         'customer_name'       => strtoupper($request->customer_name),
@@ -206,7 +204,7 @@ class MenuController extends Controller
                         'transaction_purpose' => strtoupper($request->transaction_purpose),
                         'payment_method'      => $request->payment_method,
                         'bank_account_id'     => ($request->payment_method == 'TRANSFER') ? $request->bank_account_id : null,
-                        'type'                => $request->type, // Asumsi 1 Nota tipe sama (Jual semua / Beli semua)
+                        'type'                => $request->type, 
                         
                         // 2. Update Data Item (Spesifik per baris)
                         'currency'            => $inputItem['currency'],
@@ -214,6 +212,10 @@ class MenuController extends Controller
                         'rate'                => $inputItem['rate'],
                         'total_idr'           => $newTotalIDR
                     ]);
+
+                    // --- PERBAIKAN TANGGAL ---
+                    // Paksa timpa created_at secara langsung di luar fill()
+                    $trx->created_at = $request->created_at;
 
                     $trx->save();
 

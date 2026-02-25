@@ -194,17 +194,17 @@
 
                             {{-- 15. Jumlah STICKY --}}
                             <td class="px-4 py-3 text-right font-mono text-gray-700 sticky right-[380px] z-10 bg-white group-hover:bg-blue-50 w-[130px] min-w-[130px] max-w-[130px] border-l border-gray-100 {{ $index == $rowspan - 1 ? 'border-b border-gray-200' : '' }}">
-                                {{ number_format($trx->amount_foreign, 2) }}
+                                {{ floor($trx->amount_foreign) == $trx->amount_foreign ? number_format($trx->amount_foreign, 0, ',', '.') : number_format($trx->amount_foreign, 2, ',', '.') }}
                             </td>
 
                             {{-- 16. Rate STICKY --}}
                             <td class="px-4 py-3 text-right font-mono text-gray-500 sticky right-[280px] z-10 bg-white group-hover:bg-blue-50 w-[100px] min-w-[100px] max-w-[100px] border-l border-gray-100 {{ $index == $rowspan - 1 ? 'border-b border-gray-200' : '' }}">
-                                {{ number_format($trx->rate) }}
+                                {{ floor($trx->rate) == $trx->rate ? number_format($trx->rate, 0, ',', '.') : number_format($trx->rate, 2, ',', '.') }}
                             </td>
 
                             {{-- 17. Total (IDR) STICKY --}}
                             <td class="px-4 py-3 text-right font-bold text-primary font-mono sticky right-[140px] z-10 bg-blue-50 group-hover:bg-blue-100 w-[140px] min-w-[140px] max-w-[140px] border-l border-gray-200 {{ $index == $rowspan - 1 ? 'border-b border-gray-200' : '' }}">
-                                Rp {{ number_format($trx->total_idr) }}
+                                Rp {{ floor($trx->total_idr) == $trx->total_idr ? number_format($trx->total_idr, 0, ',', '.') : number_format($trx->total_idr, 2, ',', '.') }}
                             </td>
 
                             {{-- 18. AKSI STICKY --}}
