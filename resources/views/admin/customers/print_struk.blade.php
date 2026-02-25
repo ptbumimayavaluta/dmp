@@ -6,10 +6,15 @@
     <title>Cetak Struk #{{ $transaction->no_nota }}</title>
     <style>
         /* ================================================================= */
-        /* GAYA CSS (HASIL KLONING DARI INDEX.BLADE.PHP) */
+        /* 1. RESET ALA TAILWIND (Menghapus semua ketebalan & garis bawaan browser) */
         /* ================================================================= */
+        *, ::before, ::after {
+            box-sizing: border-box;
+            border-width: 0;
+            border-style: solid;
+            border-color: transparent;
+        }
         
-        /* Reset bawaan browser */
         body, html {
             margin: 0;
             padding: 0;
@@ -17,31 +22,49 @@
             width: 100%;
         }
 
-        /* 1. SETTING KERTAS: Auto (Ikut Driver) & Lebar Penuh */
-        @page { 
-            size: auto;   
-            margin: 0; /* PENTING: Set 0 agar tidak konflik dengan Driver Printer */
+        h1 {
+            font-size: inherit;
+            font-weight: inherit;
+            margin: 0;
         }
 
-        /* 2. PENGATURAN AREA STRUK */
+        table {
+            border-collapse: collapse;
+            border-spacing: 0;
+        }
+
+        th {
+            text-align: inherit;
+            font-weight: inherit; /* Memaksa header tabel agar tidak bold bawaan browser */
+        }
+
+        /* ================================================================= */
+        /* 2. SETTING KERTAS PRINTER */
+        /* ================================================================= */
+        @page { 
+            size: auto;   
+            margin: 0; 
+        }
+
+        /* ================================================================= */
+        /* 3. PENGATURAN AREA STRUK */
+        /* ================================================================= */
+        #receipt-area, #receipt-area * { 
+            color: black !important;
+            font-weight: normal !important; /* Paksa SEMUA teks menjadi normal / tipis */
+        }
+
         #receipt-area {
             display: block;
-            position: relative; /* Diubah jadi relative karena ini halaman khusus print */
             width: 100%; 
-            
-            /* Padding atas untuk hindari blind spot printer (SAMA SEPERTI INDEX) */
             padding-top: 15px;
             padding-right: 5px; 
-
-            /* FONT & WARNA */
-            color: black !important;
-            font-weight: normal !important; 
             font-family: 'Courier New', Courier, monospace; 
             font-size: 9pt;  
             line-height: 1.1; 
         }
 
-        /* 3. HEADER & INFO */
+        /* 4. HEADER & INFO */
         .receipt-header { 
             text-align: center; 
             margin-bottom: 5px; 
@@ -57,17 +80,16 @@
 
         .receipt-info { margin-bottom: 5px; }
 
-        /* 4. TABEL TRANSAKSI */
+        /* 5. TABEL TRANSAKSI */
         .receipt-table { 
             width: 100%; 
-            border-collapse: collapse; 
             margin-bottom: 5px; 
         }
         
         .receipt-table th { 
             text-align: right; 
-            border-bottom: 1px dashed #000; 
-            border-top: 1px dashed #000;
+            border-bottom: 1px dashed #000 !important; 
+            border-top: 1px dashed #000 !important;
             padding: 3px 0;
             font-size: 8pt;
         }
@@ -80,7 +102,7 @@
         }
         .receipt-table td:first-child { text-align: left; }
         
-        /* 5. TOTAL & FOOTER */
+        /* 6. TOTAL & FOOTER */
         .dashed-top { 
             border-top: 1px dashed #000; 
             padding-top: 5px; 
@@ -94,11 +116,14 @@
             font-size: 8pt;
         }
         
-        .sign-box { text-align: center; width: 40%; }
+        .sign-box { 
+            text-align: center; 
+            width: 30%;
+        }
         
         .sign-line {
-            border-top: 1px solid #000; 
-            width: 100%; 
+            border-top: 1px solid #383737; 
+            width: 90%; 
             margin: 25px auto 0 auto; 
         }
         
@@ -110,7 +135,6 @@
         }
     </style>
 </head>
-{{-- AUTO PRINT SAAT DIBUKA --}}
 <body onload="window.print();"> 
 
     <div id="receipt-area">
@@ -118,8 +142,7 @@
             
             {{-- HEADER CABANG --}}
             <div class="receipt-header">
-                {{-- SAMA PERSIS SEPERTI INDEX --}}
-                <div class="receipt-title" style="font-weight: bold; font-size: 12pt;">PT. DINAR MITRA PRATAMA</div>
+                <h1 class="receipt-title">PT. DINAR MITRA PRATAMA</h1>
                 <div class="receipt-title">{{ $transaction->branch->name ?? 'MONEY CHANGER' }}</div>
                 <div style="font-size: 8pt;">{{ $transaction->branch->address ?? 'Alamat Cabang' }}</div>
             </div>
@@ -160,8 +183,6 @@
                         <td>:</td>
                         <td>{{ $transaction->customer_country }}</td>
                     </tr>
-                    
-                    {{-- TYPE TRANSAKSI (AMBIL DARI ITEM PERTAMA) --}}
                     <tr>
                         <td style="padding-top: 5px;">TYPE</td>
                         <td style="padding-top: 5px;">:</td>
@@ -185,7 +206,6 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {{-- LOOPING $transactions (DARI CONTROLLER BARU) --}}
                     @foreach($transactions as $item)
                     <tr>
                         <td>{{ $item->currency }}</td>
@@ -197,11 +217,10 @@
                 </tbody>
             </table>
 
-            {{-- TOTAL (MENGGUNAKAN SUM DARI COLLECTION) --}}
+            {{-- TOTAL --}}
             <div class="dashed-top">
                 <div style="display: flex; justify-content: space-between; font-size: 11pt;">
                     <span>TOTAL IDR</span>
-                    {{-- HITUNG TOTAL OTOMATIS DARI KUMPULAN TRANSAKSI --}}
                     <span>Rp {{ number_format($transactions->sum('total_idr'), 0) }}</span>
                 </div>
                 <div style="font-size: 8pt; margin-top: 2px;">
@@ -217,23 +236,26 @@
                 </div>
 
                 <div class="sign-box">
+                    <div>CS / Checker</div> 
+                    <div class="sign-line">{{ $transaction->user->name ?? 'CS' }}</div>
+                </div>
+
+                <div class="sign-box">
                     <div>Cashier</div> 
-                    <div class="sign-line">{{ $transaction->user->name ?? 'Admin' }}</div>
+                    <div class="sign-line">{{ Auth::user()->name ?? 'Admin' }}</div>
                 </div>
             </div>
 
             {{-- FOOTER --}}
             <div class="receipt-footer">
-                "Transaksi dilakukan dibawah Threshold USD 25.000"
+                "Transaksi ini dilakukan dibawah Threshold / Equivalent USD 25.000"
             </div>
 
         </div>
     </div>
 
-    {{-- SCRIPT TUTUP TAB OTOMATIS SETELAH PRINT --}}
     <script>
         window.onafterprint = function() {
-            // Beri jeda sedikit sebelum menutup agar tidak crash
             setTimeout(function() { window.close(); }, 500);
         };
     </script>
