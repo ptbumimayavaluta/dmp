@@ -105,119 +105,133 @@
                         <th class="px-4 py-3">Negara</th>
                         <th class="px-4 py-3">Sumber Dana</th>
                         <th class="px-4 py-3">Tujuan</th>
-                        <th class="px-4 py-3 text-center bg-primary text-white sticky right-[470px] z-20 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.2)] w-[70px] min-w-[70px]">Tipe</th>
-                        <th class="px-4 py-3 text-center bg-primary text-white sticky right-[400px] z-20 w-[70px] min-w-[70px]">Valas</th>
-                        <th class="px-4 py-3 text-right bg-primary text-white sticky right-[290px] z-20 w-[110px] min-w-[110px]">Jumlah</th>
-                        <th class="px-4 py-3 text-right bg-primary text-white sticky right-[200px] z-20 w-[90px] min-w-[90px]">Rate</th>
-                        <th class="px-4 py-3 text-right bg-primary text-white sticky right-[80px] z-20 w-[120px] min-w-[120px]">Total (IDR)</th>
-                        <th class="px-4 py-3 text-center bg-yellow-500 text-white sticky right-0 z-20 w-[80px] min-w-[80px]">Aksi</th>
+                        
+                        {{-- ENAM KOLOM STICKY YANG SUDAH DIKOREKSI MATEMATIKANYA --}}
+                        <th class="px-4 py-3 text-center bg-primary text-white sticky right-[590px] z-20 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.2)] w-[80px] min-w-[80px] max-w-[80px]">Tipe</th>
+                        <th class="px-4 py-3 text-center bg-primary text-white sticky right-[510px] z-20 w-[80px] min-w-[80px] max-w-[80px]">Valas</th>
+                        <th class="px-4 py-3 text-right bg-primary text-white sticky right-[380px] z-20 w-[130px] min-w-[130px] max-w-[130px]">Jumlah</th>
+                        <th class="px-4 py-3 text-right bg-primary text-white sticky right-[280px] z-20 w-[100px] min-w-[100px] max-w-[100px]">Rate</th>
+                        <th class="px-4 py-3 text-right bg-primary text-white sticky right-[140px] z-20 w-[140px] min-w-[140px] max-w-[140px]">Total (IDR)</th>
+                        <th class="px-4 py-3 text-center bg-yellow-500 text-white sticky right-0 z-20 w-[140px] min-w-[140px] max-w-[140px]">Aksi</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-gray-100 text-gray-600 text-xs">
-                    @forelse($transactions as $trx)
-                    <tr class="hover:bg-blue-50 transition duration-150 group">
-                        {{-- 1. Tanggal --}}
-                        <td class="px-4 py-3 font-bold text-gray-700">
-                            {{ $trx->created_at->format('d/m/Y') }}
-                            <div class="text-[9px] text-gray-400">{{ $trx->created_at->format('H:i') }}</div>
-                        </td>
+                    @php
+                        // Kelompokkan data per halaman berdasarkan nomor nota
+                        $groupedTransactions = collect($transactions->items())->groupBy('no_nota');
+                    @endphp
 
-                        {{-- 2. No Nota --}}
-                        <td class="px-4 py-3 font-mono text-primary font-bold">
-                            {{ $trx->no_nota }}
-                        </td>
+                    @forelse($groupedTransactions as $nota => $trxGroup)
+                        @php $rowspan = $trxGroup->count(); @endphp
+                        
+                        @foreach($trxGroup as $index => $trx)
+                        <tr class="hover:bg-blue-50 transition duration-150 group">
+                            
+                            {{-- CEK: Hanya cetak data nasabah di baris PERTAMA dari grup nota ini --}}
+                            @if($index === 0)
+                            
+                                {{-- 1. Tanggal --}}
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 font-bold text-gray-700 align-top border-b border-gray-200">
+                                    {{ $trx->created_at->format('d/m/Y') }}
+                                    <div class="text-[9px] text-gray-400">{{ $trx->created_at->format('H:i') }}</div>
+                                </td>
 
-                        {{-- 3. Nama Nasabah & Tipe --}}
-                        <td class="px-4 py-3">
-                            <div class="flex flex-col">
-                                @if($trx->customer_type == 'CORPORATE')
-                                    <span class="bg-purple-100 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded text-[9px] font-bold w-fit mb-1">
-                                        KORPORASI
-                                    </span>
-                                @else
-                                    <span class="bg-gray-100 text-gray-600 border border-gray-200 px-1.5 py-0.5 rounded text-[9px] font-bold w-fit mb-1">
-                                        INDIVIDU
-                                    </span>
-                                @endif
-                                <span class="font-bold text-gray-800 uppercase">{{ $trx->customer_name }}</span>
-                                @if($trx->customer_type == 'CORPORATE' && $trx->representative_name)
-                                    <span class="text-[10px] text-gray-500 italic mt-0.5">
-                                        PIC: {{ $trx->representative_name }}
-                                    </span>
-                                @endif
-                            </div>
-                        </td>
+                                {{-- 2. No Nota --}}
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 font-mono text-primary font-bold align-top border-b border-gray-200">
+                                    {{ $trx->no_nota }}
+                                </td>
 
-                        {{-- 4-12. Kolom Lainnya (Standard) --}}
-                        <td class="px-4 py-3 text-center">{{ $trx->customer_id_type }}</td>
-                        <td class="px-4 py-3 font-mono text-gray-600">{{ $trx->customer_identity_no }}</td>
-                        <td class="px-4 py-3 text-center font-bold">{{ $trx->customer_gender ?? '-' }}</td>
-                        <td class="px-4 py-3">{{ $trx->customer_dob ? date('d/m/Y', strtotime($trx->customer_dob)) : '-' }}</td>
-                        <td class="px-4 py-3" title="{{ $trx->customer_address }}">{{ Str::limit($trx->customer_address, 25) }}</td>
-                        <td class="px-4 py-3 uppercase">{{ $trx->customer_job }}</td>
-                        <td class="px-4 py-3 uppercase">{{ $trx->customer_country }}</td>
-                        <td class="px-4 py-3">{{ $trx->source_of_funds }}</td>
-                        <td class="px-4 py-3">{{ $trx->transaction_purpose }}</td>
+                                {{-- 3. Nama Nasabah & Tipe --}}
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 align-top border-b border-gray-200">
+                                    <div class="flex flex-col">
+                                        @if($trx->customer_type == 'CORPORATE')
+                                            <span class="bg-purple-100 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded text-[9px] font-bold w-fit mb-1">
+                                                KORPORASI
+                                            </span>
+                                        @else
+                                            <span class="bg-gray-100 text-gray-600 border border-gray-200 px-1.5 py-0.5 rounded text-[9px] font-bold w-fit mb-1">
+                                                INDIVIDU
+                                            </span>
+                                        @endif
+                                        <span class="font-bold text-gray-800 uppercase">{{ $trx->customer_name }}</span>
+                                        @if($trx->customer_type == 'CORPORATE' && $trx->representative_name)
+                                            <span class="text-[10px] text-gray-500 italic mt-0.5">
+                                                PIC: {{ $trx->representative_name }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                </td>
 
-                        {{-- 13. Tipe STICKY --}}
-                        <td class="px-4 py-3 text-center sticky right-[470px] z-10 bg-white group-hover:bg-blue-50 w-[70px] min-w-[70px] shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1)]">
-                            <span class="px-2 py-1 rounded font-bold text-[9px] {{ $trx->type == 'buy' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' }}">
-                                {{ $trx->type == 'buy' ? 'BELI' : 'JUAL' }}
-                            </span>
-                        </td>
-
-                        {{-- 14. Valas STICKY --}}
-                        <td class="px-4 py-3 text-center font-bold text-gray-800 sticky right-[400px] z-10 bg-white group-hover:bg-blue-50 w-[70px] min-w-[70px] border-l border-gray-100">
-                            {{ $trx->currency }}
-                        </td>
-
-                        {{-- 15. Jumlah STICKY --}}
-                        <td class="px-4 py-3 text-right font-mono text-gray-700 sticky right-[290px] z-10 bg-white group-hover:bg-blue-50 w-[110px] min-w-[110px] border-l border-gray-100">
-                            {{ number_format($trx->amount_foreign, 2) }}
-                        </td>
-
-                        {{-- 16. Rate STICKY --}}
-                        <td class="px-4 py-3 text-right font-mono text-gray-500 sticky right-[200px] z-10 bg-white group-hover:bg-blue-50 w-[90px] min-w-[90px] border-l border-gray-100">
-                            {{ number_format($trx->rate) }}
-                        </td>
-
-                        {{-- 17. Total (IDR) STICKY --}}
-                        {{-- Background dibuat lebih tebal (bg-blue-50) agar teks yang lewat di bawahnya tidak menembus --}}
-                        <td class="px-4 py-3 text-right font-bold text-primary font-mono sticky right-[80px] z-10 bg-blue-50 group-hover:bg-blue-100 w-[120px] min-w-[120px] border-l border-gray-200">
-                            Rp {{ number_format($trx->total_idr) }}
-                        </td>
-
-                        {{-- 18. AKSI STICKY --}}
-                        <td class="px-4 py-3 text-center sticky right-0 z-10 bg-white group-hover:bg-blue-50 w-[80px] min-w-[80px] border-l border-gray-100">
-                            <div class="flex items-center justify-center gap-2">
+                                {{-- 4-12. Kolom Lainnya (Standard) --}}
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 text-center align-top border-b border-gray-200">{{ $trx->customer_id_type }}</td>
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 font-mono text-gray-600 align-top border-b border-gray-200">{{ $trx->customer_identity_no }}</td>
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 text-center font-bold align-top border-b border-gray-200">{{ $trx->customer_gender ?? '-' }}</td>
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 align-top border-b border-gray-200">{{ $trx->customer_dob ? date('d/m/Y', strtotime($trx->customer_dob)) : '-' }}</td>
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 align-top border-b border-gray-200" title="{{ $trx->customer_address }}">{{ Str::limit($trx->customer_address, 25) }}</td>
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 uppercase align-top border-b border-gray-200">{{ $trx->customer_job }}</td>
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 uppercase align-top border-b border-gray-200">{{ $trx->customer_country }}</td>
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 align-top border-b border-gray-200">{{ $trx->source_of_funds }}</td>
+                                <td rowspan="{{ $rowspan }}" class="px-4 py-3 align-top border-b border-gray-200">{{ $trx->transaction_purpose }}</td>
                                 
-                                {{-- Tombol Print --}}
-                                <a href="{{ route('nasabah.print', $trx->id) }}" target="_blank" class="text-blue-500 hover:text-blue-700 bg-blue-50 p-1.5 rounded transition border border-blue-200" title="Print Struk">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
-                                </a>
+                            @endif
+                            {{-- AKHIR CEK BARIS PERTAMA --}}
 
-                                @if(auth()->user()->role === 'owner')
-                                    
-                                    {{-- Tombol Edit --}}
-                                    <a href="{{ route('nasabah.edit', $trx->id) }}" class="text-yellow-500 hover:text-yellow-700 bg-yellow-50 p-1.5 rounded transition border border-yellow-200" title="Edit Seluruh Nota">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                            {{-- ========================================================= --}}
+                            {{-- KOLOM TRANSAKSI: Akan di-loop sebanyak jumlah mata uang --}}
+                            {{-- ========================================================= --}}
+
+                            {{-- 13. Tipe STICKY --}}
+                            <td class="px-4 py-3 text-center sticky right-[590px] z-10 bg-white group-hover:bg-blue-50 w-[80px] min-w-[80px] max-w-[80px] shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.1)] {{ $index == $rowspan - 1 ? 'border-b border-gray-200' : '' }}">
+                                <span class="px-2 py-1 rounded font-bold text-[9px] {{ $trx->type == 'buy' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700' }}">
+                                    {{ $trx->type == 'buy' ? 'BELI' : 'JUAL' }}
+                                </span>
+                            </td>
+
+                            {{-- 14. Valas STICKY --}}
+                            <td class="px-4 py-3 text-center font-bold text-gray-800 sticky right-[510px] z-10 bg-white group-hover:bg-blue-50 w-[80px] min-w-[80px] max-w-[80px] border-l border-gray-100 {{ $index == $rowspan - 1 ? 'border-b border-gray-200' : '' }}">
+                                {{ $trx->currency }}
+                            </td>
+
+                            {{-- 15. Jumlah STICKY --}}
+                            <td class="px-4 py-3 text-right font-mono text-gray-700 sticky right-[380px] z-10 bg-white group-hover:bg-blue-50 w-[130px] min-w-[130px] max-w-[130px] border-l border-gray-100 {{ $index == $rowspan - 1 ? 'border-b border-gray-200' : '' }}">
+                                {{ number_format($trx->amount_foreign, 2) }}
+                            </td>
+
+                            {{-- 16. Rate STICKY --}}
+                            <td class="px-4 py-3 text-right font-mono text-gray-500 sticky right-[280px] z-10 bg-white group-hover:bg-blue-50 w-[100px] min-w-[100px] max-w-[100px] border-l border-gray-100 {{ $index == $rowspan - 1 ? 'border-b border-gray-200' : '' }}">
+                                {{ number_format($trx->rate) }}
+                            </td>
+
+                            {{-- 17. Total (IDR) STICKY --}}
+                            <td class="px-4 py-3 text-right font-bold text-primary font-mono sticky right-[140px] z-10 bg-blue-50 group-hover:bg-blue-100 w-[140px] min-w-[140px] max-w-[140px] border-l border-gray-200 {{ $index == $rowspan - 1 ? 'border-b border-gray-200' : '' }}">
+                                Rp {{ number_format($trx->total_idr) }}
+                            </td>
+
+                            {{-- 18. AKSI STICKY --}}
+                            <td class="px-4 py-3 text-center sticky right-0 z-10 bg-white group-hover:bg-blue-50 w-[140px] min-w-[140px] max-w-[140px] border-l border-gray-100 {{ $index == $rowspan - 1 ? 'border-b border-gray-200' : '' }}">
+                                <div class="flex items-center justify-center gap-2">
+                                    <a href="{{ route('nasabah.print', $trx->id) }}" target="_blank" class="text-blue-500 hover:text-blue-700 bg-blue-50 p-1.5 rounded transition border border-blue-200" title="Print Struk">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                                     </a>
 
-                                    {{-- Tombol Hapus (Trigger Modal) --}}
-                                    <button @click="deleteModalOpen = true; 
-                                                    deleteItemUrl = '{{ route('nasabah.destroy', $trx->id) }}'; 
-                                                    deleteNotaUrl = '{{ route('nasabah.destroy_nota', $trx->id) }}'; 
-                                                    deleteNota = '{{ $trx->no_nota }}'" 
-                                            class="text-red-500 hover:text-red-700 bg-red-50 p-1.5 rounded transition border border-red-200" 
-                                            title="Hapus Data">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                    </button>
-                                
-                                @endif
+                                    @if(auth()->user()->role === 'owner')
+                                        <a href="{{ route('nasabah.edit', $trx->id) }}" class="text-yellow-500 hover:text-yellow-700 bg-yellow-50 p-1.5 rounded transition border border-yellow-200" title="Edit Seluruh Nota">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                        </a>
 
-                            </div>
-                        </td>
-                    </tr>
+                                        <button @click="deleteModalOpen = true; 
+                                                        deleteItemUrl = '{{ route('nasabah.destroy', $trx->id) }}'; 
+                                                        deleteNotaUrl = '{{ route('nasabah.destroy_nota', $trx->id) }}'; 
+                                                        deleteNota = '{{ $trx->no_nota }}'" 
+                                                class="text-red-500 hover:text-red-700 bg-red-50 p-1.5 rounded transition border border-red-200" 
+                                                title="Hapus Data">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                        </button>
+                                    @endif
+                                </div>
+                            </td>
+                        </tr>
+                        @endforeach
                     @empty
                     <tr>
                         <td colspan="18" class="p-8 text-center text-gray-400 bg-gray-50 border-t border-gray-100">
