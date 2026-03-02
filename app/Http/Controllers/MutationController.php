@@ -244,10 +244,24 @@ class MutationController extends Controller
             $qtyBeli = $row['beli']['qty'];
             $qtyJual = $row['jual']['qty'];
             
-            // Hitung Mundur Stok Awal (Qty)
+            /// Hitung Mundur Stok Awal (Qty)
             $derivedQtyStart = $realQtyEnd - $qtyBeli + $qtyJual;
-
-            $derivedValStart = $row['awal']['total'];
+            
+            // Perkiraan Valuasi Awal
+            $rateStart = $row['awal']['rate']; 
+            
+            // --- PERBAIKAN: Jika rate 0 tapi Qty ada, ambil rate dari transaksi ---
+            if ($rateStart == 0 && $derivedQtyStart > 0) {
+                if ($realRateEnd > 0) {
+                    $rateStart = $realRateEnd; // Prioritas 1: Ambil dari Rate Akhir
+                } elseif ($qtyBeli > 0) {
+                    $rateStart = $row['beli']['total'] / $qtyBeli; // Prioritas 2: Rata-rata Beli
+                } elseif ($qtyJual > 0) {
+                    $rateStart = $row['jual']['total'] / $qtyJual; // Prioritas 3: Rata-rata Jual
+                }
+            }
+            
+            $derivedValStart = $derivedQtyStart * $rateStart;
 
             // Update Row dengan data hasil hitung mundur
             $row['awal']['qty'] = $derivedQtyStart;
