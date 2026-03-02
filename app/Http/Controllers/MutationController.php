@@ -247,9 +247,23 @@ class MutationController extends Controller
             // Hitung Mundur Stok Awal (Qty)
             $derivedQtyStart = $realQtyEnd - $qtyBeli + $qtyJual;
             
-            // Perkiraan Valuasi Awal
+            // --- PERBAIKAN LOGIKA PENGAMBILAN RATE AWAL UNTUK TABEL IV ---
             $rateStart = $row['awal']['rate']; 
-            if ($rateStart == 0 && $derivedQtyStart > 0) $rateStart = $realRateEnd;
+            
+            // Jika Rate Awal terdeteksi 0 (kosong) tapi Qty ada isinya, kita cari rate pengganti
+            if ($rateStart == 0 && $derivedQtyStart > 0) {
+                if ($realRateEnd > 0) {
+                    // Coba ambil dari rate akhir bulan ini
+                    $rateStart = $realRateEnd; 
+                } elseif (isset($row['akhir']['avgRate']) && $row['akhir']['avgRate'] > 0) {
+                    // Coba ambil dari histori rate terakhir di kalkulasi harian
+                    $rateStart = $row['akhir']['avgRate']; 
+                } elseif ($qtyBeli > 0) {
+                    // Mentok: Coba ambil rata-rata dari harga pembelian bulan ini
+                    $rateStart = $row['beli']['total'] / $qtyBeli; 
+                }
+            }
+            
             $derivedValStart = $derivedQtyStart * $rateStart;
 
             // Update Row dengan data hasil hitung mundur
