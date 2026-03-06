@@ -209,9 +209,10 @@
                     @foreach($transactions as $item)
                     <tr>
                         <td>{{ $item->currency }}</td>
-                        <td>{{ number_format($item->amount_foreign, 0) }}</td> 
-                        <td>{{ number_format($item->rate, 0) }}</td>
-                        <td>{{ number_format($item->total_idr, 0) }}</td>
+                        {{-- Buka 2 angka desimal untuk Amount Asing dan Rate, serta beri format pemisah ribuan ala Indonesia --}}
+                        <td>{{ number_format($item->amount_foreign, 2, ',', '.') }}</td> 
+                        <td>{{ number_format($item->rate, 2, ',', '.') }}</td>
+                        <td>{{ number_format($item->total_idr, 0, ',', '.') }}</td>
                     </tr>
                     @endforeach
                 </tbody>
@@ -221,7 +222,8 @@
             <div class="dashed-top">
                 <div style="display: flex; justify-content: space-between; font-size: 11pt;">
                     <span>TOTAL IDR</span>
-                    <span>Rp {{ number_format($transactions->sum('total_idr'), 0) }}</span>
+                    {{-- Beri format pemisah ribuan ala Indonesia agar rapi --}}
+                    <span>Rp {{ number_format($transactions->sum('total_idr'), 0, ',', '.') }}</span>
                 </div>
                 <div style="font-size: 8pt; margin-top: 2px;">
                     Metode: {{ $transaction->payment_method }}

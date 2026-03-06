@@ -203,9 +203,10 @@
                     @php $grandTotal += $item->total_idr; @endphp
                     <tr>
                         <td>{{ $item->currency }}</td>
-                        <td>{{ number_format($item->amount_foreign, 0) }}</td> 
-                        <td>{{ number_format($item->rate, 0) }}</td>
-                        <td>{{ number_format($item->total_idr, 0) }}</td>
+                        {{-- Buka 2 angka desimal untuk Amount Asing dan Rate --}}
+                        <td>{{ number_format($item->amount_foreign, 2, ',', '.') }}</td> 
+                        <td>{{ number_format($item->rate, 2, ',', '.') }}</td>
+                        <td>{{ number_format($item->total_idr, 0, ',', '.') }}</td>
                     </tr>
                     @endforeach
                 </tbody>
@@ -362,14 +363,16 @@
                             {{-- 5. KOLOM AMOUNT (Pisah Kolom) --}}
                             <td class="p-4 text-right align-top border-l border-gray-100 bg-white group-hover:bg-blue-50">
                                 @foreach($trxGroup as $item)
-                                    <div class="text-xs font-bold text-gray-700 py-1 border-b border-gray-100 last:border-0">{{ number_format($item->amount_foreign, 0, ',', '.') }}</div>
+                                    {{-- Ubah 0 jadi 2 untuk desimal Amount --}}
+                                    <div class="text-xs font-bold text-gray-700 py-1 border-b border-gray-100 last:border-0">{{ number_format($item->amount_foreign, 2, ',', '.') }}</div>
                                 @endforeach
                             </td>
 
                             {{-- 6. KOLOM RATE (Pisah Kolom) --}}
                             <td class="p-4 text-right align-top border-l border-gray-100 bg-white group-hover:bg-blue-50">
                                 @foreach($trxGroup as $item)
-                                    <div class="text-[11px] text-gray-500 font-mono py-1 border-b border-gray-100 last:border-0">{{ number_format($item->rate, 0, ',', '.') }}</div>
+                                    {{-- Ubah 0 jadi 2 untuk desimal Rate --}}
+                                    <div class="text-[11px] text-gray-500 font-mono py-1 border-b border-gray-100 last:border-0">{{ number_format($item->rate, 2, ',', '.') }}</div>
                                 @endforeach
                             </td>
 
