@@ -204,7 +204,7 @@
                     <tr>
                         <td>{{ $item->currency }}</td>
                         {{-- Buka 2 angka desimal untuk Amount Asing dan Rate --}}
-                        <td>{{ number_format($item->amount_foreign, 2, ',', '.') }}</td> 
+                        <td>{{ number_format($item->amount_foreign, 0) }}</td> 
                         <td>{{ number_format($item->rate, 2, ',', '.') }}</td>
                         <td>{{ number_format($item->total_idr, 0, ',', '.') }}</td>
                     </tr>
@@ -363,8 +363,7 @@
                             {{-- 5. KOLOM AMOUNT (Pisah Kolom) --}}
                             <td class="p-4 text-right align-top border-l border-gray-100 bg-white group-hover:bg-blue-50">
                                 @foreach($trxGroup as $item)
-                                    {{-- Ubah 0 jadi 2 untuk desimal Amount --}}
-                                    <div class="text-xs font-bold text-gray-700 py-1 border-b border-gray-100 last:border-0">{{ number_format($item->amount_foreign, 2, ',', '.') }}</div>
+                                    <div class="text-xs font-bold text-gray-700 py-1 border-b border-gray-100 last:border-0">{{ number_format($item->amount_foreign, 0, ',', '.') }}</div>
                                 @endforeach
                             </td>
 

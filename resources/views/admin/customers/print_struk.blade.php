@@ -210,7 +210,7 @@
                     <tr>
                         <td>{{ $item->currency }}</td>
                         {{-- Buka 2 angka desimal untuk Amount Asing dan Rate, serta beri format pemisah ribuan ala Indonesia --}}
-                        <td>{{ number_format($item->amount_foreign, 2, ',', '.') }}</td> 
+                        <td>{{ number_format($item->amount_foreign, 0) }}</td> 
                         <td>{{ number_format($item->rate, 2, ',', '.') }}</td>
                         <td>{{ number_format($item->total_idr, 0, ',', '.') }}</td>
                     </tr>
