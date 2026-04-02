@@ -21,7 +21,7 @@ class ReportController extends Controller
 {
 
     // =======================================================================
-    // BAGIAN 2: BIAYA OPERASIONAL (OPTIMIZED)
+    // BAGIAN 2: BIAYA OPERASIONAL
     // =======================================================================
 
     public function biayaOperasional(Request $request) {
@@ -31,41 +31,28 @@ class ReportController extends Controller
         
         $user = Auth::user();
         
-        // LOGIKA PENENTUAN CABANG UNTUK VIEW
         if ($user->role === 'admin' || $user->role === 'owner') {
-            // Admin/Owner: Bisa pilih cabang dari filter, atau null (Semua)
             $branchId = $request->input('branch_id'); 
         } else {
-            // Kasir: Wajib ikut sesi login saat ini
             $branchId = session('branch_id');
-            
-            // Fallback: Jika sesi belum set (misal baru login), ambil cabang pertama
             if (!$branchId) {
                 $branchId = $user->branches->first()->id ?? null;
             }
         }
 
         $query = Expense::whereMonth('date', $month)->whereYear('date', $year);
+        if ($branchId) $query->where('branch_id', $branchId);
         
-        if ($branchId) {
-            $query->where('branch_id', $branchId);
-        }
-        
-        // OPTIMASI: Select kolom spesifik saja + Relasi Branch agar nama cabang muncul
-        $expenses = $query->with('branch:id,name') // Tambahkan ini agar tidak error saat admin lihat tabel
+        $expenses = $query->with('branch:id,name') 
                           ->select('id', 'branch_id', 'name', 'amount', 'date', 'category', 'description')
                           ->orderBy('date', 'desc')
                           ->get();
                           
-        // Hitung total
         $total = $query->sum('amount'); 
         
         return view('admin.reports.operational_cost', compact('expenses', 'month', 'year', 'date', 'total'));
     }
 
-    /**
-     * SIMPAN BIAYA (Create) - [BAGIAN YANG DIPERBAIKI]
-     */
     public function biayaStore(Request $request)
     {
         $request->validate([
@@ -78,26 +65,15 @@ class ReportController extends Controller
         $user = Auth::user();
         $branchId = null;
 
-        // 1. LOGIKA CABANG YANG LEBIH CERDAS
         if ($user->role === 'admin' || $user->role === 'owner') {
-            // Admin wajib kirim branch_id dari form
             $branchId = $request->branch_id;
         } else {
-            // Kasir mengambil dari SESI LOGIN (Active Branch)
             $branchId = session('branch_id');
-            
-            // Fallback darurat jika sesi hilang: Ambil cabang pertama milik user
-            if (!$branchId) {
-                $branchId = $user->branches->first()->id ?? null;
-            }
+            if (!$branchId) $branchId = $user->branches->first()->id ?? null;
         }
 
-        // 2. VALIDASI AKHIR (Mencegah Error Constraint)
-        if (!$branchId) {
-            return back()->with('error', 'Gagal: Lokasi Cabang tidak terdeteksi. Silakan Login Ulang atau Pilih Cabang.');
-        }
+        if (!$branchId) return back()->with('error', 'Gagal: Lokasi Cabang tidak terdeteksi.');
 
-        // 3. SIMPAN
         $expense = Expense::create([
             'branch_id' => $branchId,
             'created_by' => $user->id,
@@ -108,20 +84,15 @@ class ReportController extends Controller
             'description' => $request->description ?? ($request->name . ' (' . $request->category . ')'),
         ]);
 
-        // Auto Jurnal
         AccountingService::recordExpense($expense);
 
         return back()->with('success', 'Biaya Operasional berhasil disimpan di Cabang Aktif.');
     }
 
-    /**
-     * UPDATE BIAYA (Edit)
-     */
     public function biayaUpdate(Request $request, $id)
     {
         $expense = Expense::findOrFail($id);
         
-        // Proteksi: Kasir hanya boleh edit data cabangnya sendiri
         if (Auth::user()->role == 'cashier' && $expense->branch_id != session('branch_id')) {
             return back()->with('error', 'Akses Ditolak: Data ini milik cabang lain.');
         }
@@ -140,39 +111,29 @@ class ReportController extends Controller
             'description' => $request->name . ' (' . $request->category . ')', 
         ]);
 
-        // Update Jurnal
         AccountingService::updateExpenseJournal($expense);
 
         return back()->with('success', 'Data Biaya berhasil diperbarui.');
     }
 
-    /**
-     * HAPUS BIAYA (Delete)
-     */
     public function biayaDestroy($id)
     {
         $expense = Expense::findOrFail($id);
 
-        // Proteksi: Kasir hanya boleh hapus data cabangnya sendiri
         if (Auth::user()->role == 'cashier' && $expense->branch_id != session('branch_id')) {
             return back()->with('error', 'Akses Ditolak: Data ini milik cabang lain.');
         }
 
-        // Hapus Jurnal Dulu
         AccountingService::deleteExpenseJournal($expense->id); 
-        
         $expense->delete();
 
         return back()->with('success', 'Biaya Operasional dihapus.');
     }
 
     // =======================================================================
-    // BAGIAN 3: LAPORAN KEUANGAN (OPTIMIZED AGGREGATION)
+    // BAGIAN 3: LAPORAN KEUANGAN (PERBAIKAN LOGIKA HPP - HITUNG MUNDUR)
     // =======================================================================
 
-    /**
-     * 3. LABA RUGI (PROFIT & LOSS) - OPTIMIZED
-     */
     public function labaRugi(Request $request)
     {
         $month = $request->input('month', date('m'));
@@ -185,14 +146,18 @@ class ReportController extends Controller
                     ? $request->input('branch_id') 
                     : ($user->branches->first()->id ?? null);
         
-        // 1. Hitung Penjualan & Pembelian (LANGSUNG SUM DI SQL)
-        $qTrx = Transaction::whereMonth('created_at', $month)->whereYear('created_at', $year);
+        $startDate = Carbon::createFromDate($year, $month, 1)->startOfDay();
+        $endDate   = $startDate->copy()->endOfMonth()->endOfDay();
+
+        // 1. FILTER TRANSAKSI DONE
+        $qTrx = Transaction::where('status', 'done')->whereBetween('created_at', [$startDate, $endDate]);
         if($branchId) $qTrx->where('branch_id', $branchId);
+        $trxAll = $qTrx->get();
         
-        $totalPenjualan = (clone $qTrx)->where('type', 'sell')->sum('total_idr');
-        $totalPembelian = (clone $qTrx)->where('type', 'buy')->sum('total_idr');
+        $totalPenjualan = $trxAll->where('type', 'sell')->sum('total_idr');
+        $totalPembelian = $trxAll->where('type', 'buy')->sum('total_idr');
         
-        // 2. Hitung Beban (Aggregat per Kategori)
+        // 2. HITUNG BEBAN
         $expenses = Expense::select('category', DB::raw('SUM(amount) as total'))
                         ->whereMonth('date', $month)
                         ->whereYear('date', $year)
@@ -201,71 +166,92 @@ class ReportController extends Controller
                         ->get();
         $totalBeban = $expenses->sum('total');
 
-        // 3. Hitung Valuasi Stok untuk HPP
-        $startDate = "$year-$month-01";
-        $lastCapital = InitialCapital::whereDate('date', '<=', $startDate)
+        // 3. HITUNG VALUASI AWAL DAN AKHIR REAL-TIME (SINKRON DGN MUTASI)
+        $currencies = Currency::where('is_active', 1)->get();
+        $valuasiAwalBulan = 0;
+        $nilaiStokAkhir = 0;
+
+        foreach ($currencies as $curr) {
+            $code = $curr->code;
+
+            // Ambil checkpoint modal terakhir
+            $lastCap = InitialCapital::whereDate('date', '<=', $endDate->format('Y-m-d'))
                         ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                         ->orderBy('date', 'desc')->first();
-        
-        $checkpointDate = $lastCapital ? $lastCapital->date : '2000-01-01';
-        $checkpointStocks = ($lastCapital && $lastCapital->forex_stocks) ? $lastCapital->forex_stocks : [];
-        
-        $gapData = [];
-        if ($startDate > $checkpointDate) {
-            $gapStats = Transaction::select('currency', 'type', DB::raw('SUM(amount_foreign) as qty'), DB::raw('SUM(total_idr) as idr'))
-                ->whereDate('created_at', '>', $checkpointDate)
-                ->whereDate('created_at', '<', $startDate)
-                ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                ->groupBy('currency', 'type')
-                ->get();
-            
-            foreach($gapStats as $g) { $gapData[$g->currency][$g->type] = $g; }
-        }
+                        
+            $capStocks = ($lastCap && $lastCap->forex_stocks) ? (is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks) : [];
+            $qty = $capStocks[$code]['qty'] ?? 0;
+            $avgRate = $capStocks[$code]['rate'] ?? 0;
+            $dateCash = $lastCap ? $lastCap->date : '2000-01-01';
 
-        $monthStatsData = [];
-        $monthStats = Transaction::select('currency', 'type', DB::raw('SUM(amount_foreign) as qty'), DB::raw('SUM(total_idr) as idr'))
-                ->whereMonth('created_at', $month)
-                ->whereYear('created_at', $year)
-                ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                ->groupBy('currency', 'type')
-                ->get();
-        
-        foreach($monthStats as $m) { $monthStatsData[$m->currency][$m->type] = $m; }
-
-        $valuasiAwalBulan = 0; 
-        $nilaiStokAkhir = 0;
-        $currencies = Currency::where('is_active', 1)->get();
-        
-        foreach($currencies as $curr){
-            $code = $curr->code;
-            $stockData = $checkpointStocks[$code] ?? ['qty' => 0, 'rate' => 0];
-            $qtyAwal = $stockData['qty']; 
-            $rateModal = $stockData['rate'];
+            // Ambil semua transaksi dari checkpoint sampai akhir bulan
+            $trxGap = Transaction::where('status', 'done')
+                        ->where('currency', $code)
+                        ->where('created_at', '>=', $dateCash . ' 00:00:00')
+                        ->where('created_at', '<=', $endDate->format('Y-m-d') . ' 23:59:59')
+                        ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
+                        ->orderBy('created_at')->get();
             
-            // A. Rollover (Gap)
-            if (isset($gapData[$code])) {
-                $gapBuyQty = $gapData[$code]['buy']->qty ?? 0;
-                $gapBuyIdr = $gapData[$code]['buy']->idr ?? 0;
-                $gapSellQty = $gapData[$code]['sell']->qty ?? 0;
-                
-                if ($gapBuyQty > 0) $rateModal = (($qtyAwal * $rateModal) + $gapBuyIdr) / ($qtyAwal + $gapBuyQty);
-                $qtyAwal = $qtyAwal + $gapBuyQty - $gapSellQty;
+            // Pisahkan transaksi sebelum bulan ini (GAP) dan selama bulan ini
+            $trxBeforeStart = $trxGap->filter(fn($t) => $t->created_at < $startDate);
+            $trxDuringMonth = $trxGap->filter(fn($t) => $t->created_at >= $startDate);
+
+            // A. SIMULASI RATE MODAL SAMPAI TANGGAL 1 (AWAL BULAN)
+            foreach ($trxBeforeStart as $t) {
+                if ($t->type == 'buy') {
+                    if ($qty <= 0) {
+                         if ($t->amount_foreign != 0) $avgRate = $t->total_idr / $t->amount_foreign;
+                         $qty += $t->amount_foreign;
+                    } else {
+                         $valBefore = $qty * $avgRate; 
+                         $valNew = $t->total_idr; 
+                         $qty += $t->amount_foreign;
+                         if ($qty > 0) $avgRate = ($valBefore + $valNew) / $qty; else $avgRate = 0;
+                    }
+                } else { $qty -= $t->amount_foreign; }
             }
-            $valuasiAwalBulan += ($qtyAwal * $rateModal);
 
-            // B. Bulan Ini
-            $beliQty = $monthStatsData[$code]['buy']->qty ?? 0;
-            $beliIdr = $monthStatsData[$code]['buy']->idr ?? 0;
-            $jualQty = $monthStatsData[$code]['sell']->qty ?? 0;
-            
-            $qtyAkhir = $qtyAwal + $beliQty - $jualQty;
-            
-            $avgRate = $rateModal;
-            if ($beliQty > 0) $avgRate = (($qtyAwal * $rateModal) + $beliIdr) / ($qtyAwal + $beliQty);
-            
-            $nilaiStokAkhir += ($qtyAkhir * $avgRate);
+            $rateAwal = $avgRate; // Rate akurat di tanggal 1 pagi
+
+            // B. SIMULASI LANJUTAN UNTUK MENCARI STOK AKHIR
+            $qtyAkhir = $qty;
+            $avgRateAkhir = $avgRate;
+            foreach ($trxDuringMonth as $t) {
+                if ($t->type == 'buy') {
+                    if ($qtyAkhir <= 0) {
+                         if ($t->amount_foreign != 0) $avgRateAkhir = $t->total_idr / $t->amount_foreign;
+                         $qtyAkhir += $t->amount_foreign;
+                    } else {
+                         $valBefore = $qtyAkhir * $avgRateAkhir; 
+                         $valNew = $t->total_idr; 
+                         $qtyAkhir += $t->amount_foreign;
+                         if ($qtyAkhir > 0) $avgRateAkhir = ($valBefore + $valNew) / $qtyAkhir; else $avgRateAkhir = 0;
+                    }
+                } else { $qtyAkhir -= $t->amount_foreign; }
+            }
+
+            // C. HITUNG MUNDUR QTY AWAL
+            $trxCurr = $trxAll->where('currency', $code);
+            $qtyBeli = $trxCurr->where('type', 'buy')->sum('amount_foreign');
+            $idrBeli = $trxCurr->where('type', 'buy')->sum('total_idr');
+            $qtyJual = $trxCurr->where('type', 'sell')->sum('amount_foreign');
+            $idrJual = $trxCurr->where('type', 'sell')->sum('total_idr');
+
+            $derivedQtyStart = $qtyAkhir - $qtyBeli + $qtyJual;
+
+            // Fallback rate jika kosong
+            if ($rateAwal == 0 && $derivedQtyStart > 0) {
+                if ($avgRateAkhir > 0) $rateAwal = $avgRateAkhir;
+                elseif ($qtyBeli > 0) $rateAwal = $idrBeli / $qtyBeli;
+                elseif ($qtyJual > 0) $rateAwal = $idrJual / $qtyJual;
+            }
+
+            // D. REKAP TOTAL
+            $valuasiAwalBulan += ($derivedQtyStart * $rateAwal);
+            $nilaiStokAkhir += ($qtyAkhir * $avgRateAkhir);
         }
 
+        // 4. RUMUS FINAL
         $hpp = $valuasiAwalBulan + $totalPembelian - $nilaiStokAkhir;
         $grossProfit = $totalPenjualan - $hpp;
         $netProfit = $grossProfit - $totalBeban;
@@ -280,9 +266,6 @@ class ReportController extends Controller
         ));
     }
 
-    /**
-     * 4. NERACA (BALANCE SHEET) - FIXED OPENING BALANCE
-     */
    public function neraca(Request $request)
     {
         $year = $request->input('year', date('Y'));
@@ -303,11 +286,9 @@ class ReportController extends Controller
             $debit = $acc->debit_total ?? 0;
             $credit = $acc->credit_total ?? 0;
             
-            // [FIXED] Tambahkan Saldo Awal (Opening Balance)
             if ($acc->normal_balance == 'DEBIT') {
                 $acc->balance = ($acc->opening_balance + $debit) - $credit;
             } else { 
-                // Kontra Aset (misal Akumulasi Penyusutan), saldo normal kredit
                 $acc->balance = ($acc->opening_balance + $credit - $debit) * -1; 
             }
             $totalAssets += $acc->balance;
@@ -319,7 +300,6 @@ class ReportController extends Controller
             $debit = $acc->debit_total ?? 0;
             $credit = $acc->credit_total ?? 0;
             
-            // [FIXED] Hutang Normal = Kredit
             $acc->balance = ($acc->opening_balance + $credit) - $debit;
             $totalLiabilities += $acc->balance;
         }
@@ -330,12 +310,10 @@ class ReportController extends Controller
             $debit = $acc->debit_total ?? 0;
             $credit = $acc->credit_total ?? 0;
             
-            // [FIXED] Modal Normal = Kredit
             $acc->balance = ($acc->opening_balance + $credit) - $debit;
             $totalEquity += $acc->balance;
         }
 
-        // Laba Ditahan (Current Earnings)
         $revenueTotal = JournalItem::whereHas('chartOfAccount', fn($q) => $q->where('type', 'REVENUE'))
                         ->whereHas('journalEntry', fn($q) => $q->whereDate('date', '<=', $date))
                         ->sum(DB::raw('credit - debit'));
@@ -356,9 +334,6 @@ class ReportController extends Controller
         ));
     }
 
-   /**
-     * 5. LAPORAN PERUBAHAN MODAL (EKUITAS)
-     */
     public function ekuitas(Request $request) 
     {
         $month = $request->input('month', date('m'));
@@ -380,48 +355,51 @@ class ReportController extends Controller
 
         $labaBersihBulanIni = $revenue - $expense;
 
-        $mutations = EquityMutation::whereMonth('date', $month)->whereYear('date', $year)->get();
+        $mutations = EquityMutation::whereMonth('date', $month)->whereYear('date', $year)
+            ->leftJoin('branches', 'equity_mutations.branch_id', '=', 'branches.id')
+            ->leftJoin('chart_of_accounts', 'equity_mutations.account_id', '=', 'chart_of_accounts.id')
+            ->select('equity_mutations.*', 'branches.name as branch_name', 'chart_of_accounts.name as account_name')
+            ->orderBy('equity_mutations.created_at', 'desc')
+            ->get();
+            
         $totalSetor = $mutations->where('type', 'SETOR_MODAL')->sum('amount');
         $totalPrive = $mutations->where('type', 'PRIVE')->sum('amount');
 
         $modalAkhir = $modalAwal + $labaBersihBulanIni + $totalSetor - $totalPrive;
+
+        $branches = Branch::select('id', 'name')->get();
+        $cashAccounts = ChartOfAccount::where('type', 'ASSET')
+            ->where(function($q) {
+                $q->where('name', 'LIKE', '%KAS%')->orWhere('name', 'LIKE', '%BANK%');
+            })->get();
         
         return view('admin.reports.equity', compact(
-            'mutations', 'month', 'year', 
+            'mutations', 'month', 'year', 'branches',
             'modalAwal', 'labaBersihBulanIni', 
-            'totalSetor', 'totalPrive', 'modalAkhir'
+            'totalSetor', 'totalPrive', 'modalAkhir', 'cashAccounts'
         ));
     }
 
     public function ekuitasStore(Request $request) {
         $request->validate([
+            'branch_id' => 'required|exists:branches,id', 
             'date' => 'required|date',
             'type' => 'required',
             'amount' => 'required|numeric',
-            'description' => 'nullable|string'
+            'description' => 'nullable|string',
+            'account_id' => 'required|exists:chart_of_accounts,id' 
         ]);
         
-        // 1. Simpan Data ke Tabel Laporan Ekuitas
         $mutation = EquityMutation::create($request->all());
-
-        // 2. [BARU] Buat Jurnal Otomatis agar Neraca Balance
         AccountingService::recordEquityMutation($mutation);
 
-        return back()->with('success', 'Mutasi Ekuitas Berhasil Disimpan & Dijurnalkan');
+        return back()->with('success', 'Penarikan Modal Berhasil. Saldo lokasi cabang yang dipilih otomatis berkurang.');
     }
 
-    /**
-     * HAPUS MUTASI EKUITAS
-     */
     public function ekuitasDestroy($id) {
         $mutation = EquityMutation::findOrFail($id);
-        
-        // 1. [BARU] Hapus Jurnal Terkait Dulu
         AccountingService::deleteEquityMutationJournal($mutation->id);
-        
-        // 2. Hapus Data
         $mutation->delete();
-        
         return back()->with('success', 'Data berhasil dihapus dan jurnal dibatalkan.');
     }
 }

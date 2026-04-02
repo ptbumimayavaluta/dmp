@@ -12,11 +12,9 @@
                 font-family: 'Times New Roman', serif; 
                 color: black !important; 
             }
-            /* Sembunyikan elemen web */
             aside, nav, .no-print, header, footer, .input-section, form, button { 
                 display: none !important; 
             }
-            /* Layout Cetak */
             .print-header { 
                 display: block !important; 
                 text-align: center; 
@@ -34,8 +32,6 @@
             .bg-gray-50, .bg-blue-50, .bg-white, .bg-primary { background-color: transparent !important; }
             .grid { display: block !important; }
             .lg\:col-span-2 { width: 100% !important; }
-            
-            /* Warna Text Cetak Hitam */
             .text-red-600, .text-green-600, .text-primary, .text-white { color: black !important; }
             .bg-accent { background-color: transparent !important; color: black !important; border-top: 2px solid black; border-bottom: 2px solid black; }
         }
@@ -46,7 +42,6 @@
     <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-6 no-print">
         <div class="flex flex-col md:flex-row justify-between items-center gap-4">
             
-            {{-- JUDUL --}}
             <div>
                 <h2 class="text-2xl font-bold text-gray-800 flex items-center gap-2 border-l-4 border-primary pl-3">
                     <svg class="w-8 h-8 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
@@ -55,7 +50,6 @@
                 <p class="text-xs text-gray-500 mt-1 pl-3.5 font-bold uppercase tracking-wide">Statement of Changes in Equity</p>
             </div>
             
-            {{-- FILTER --}}
             <form action="{{ route('keuangan.ekuitas') }}" method="GET" class="flex items-center gap-3 bg-gray-50 p-1.5 rounded-lg border border-gray-200">
                 <select name="month" class="bg-transparent border-none text-sm font-bold text-gray-700 h-9 cursor-pointer focus:ring-0" onchange="this.form.submit()">
                     @foreach(range(1, 12) as $m)
@@ -82,7 +76,6 @@
         {{-- BAGIAN 1: INPUT DATA (KIRI) - HILANG SAAT PRINT --}}
         <div class="lg:col-span-1 input-section space-y-8 no-print">
             
-            {{-- FORM INPUT --}}
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                 <div class="bg-primary px-6 py-4 border-b border-white/10">
                     <h3 class="font-bold text-white text-sm uppercase tracking-wider flex items-center gap-2">
@@ -103,6 +96,30 @@
                             <option value="SETOR_MODAL">SETORAN MODAL TAMBAHAN</option>
                         </select>
                     </div>
+
+                    {{-- [TAMBAHAN BARU] Dropdown Pilihan Kantor --}}
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1.5 uppercase">Lokasi Kantor / Cabang</label>
+                        <select name="branch_id" class="w-full border-gray-300 rounded-lg p-2.5 text-sm font-bold text-gray-800 bg-gray-50 focus:ring-primary focus:border-primary" required>
+                            <option value="">-- PILIH LOKASI KANTOR --</option>
+                            @foreach($branches as $b)
+                                <option value="{{ $b->id }}">{{ $b->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    {{-- Dropdown Pilihan Laci Kas / Bank --}}
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1.5 uppercase">Sumber Uang (Kas/Bank)</label>
+                        <select name="account_id" class="w-full border-gray-300 rounded-lg p-2.5 text-sm font-bold text-blue-800 bg-blue-50 focus:ring-primary focus:border-primary" required>
+                            <option value="">-- PILIH REKENING / KAS --</option>
+                            @foreach($cashAccounts as $acc)
+                                <option value="{{ $acc->id }}">{{ $acc->name }}</option>
+                            @endforeach
+                        </select>
+                        <p class="text-[10px] text-gray-400 mt-1">*Uang fisik di lokasi ini akan otomatis bertambah/berkurang di sistem.</p>
+                    </div>
+
                     <div>
                         <label class="block text-xs font-bold text-gray-700 mb-1.5 uppercase">Keterangan</label>
                         <input type="text" name="description" class="w-full border-gray-300 rounded-lg p-2.5 text-sm uppercase focus:ring-primary focus:border-primary font-medium" placeholder="CTH: PRIVE BULAN JANUARI">
@@ -120,7 +137,6 @@
                 </form>
             </div>
 
-            {{-- TABEL RIWAYAT KECIL --}}
             <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
                 <div class="bg-gray-50 px-6 py-3 border-b border-gray-200 text-xs font-bold text-gray-500 uppercase tracking-wider">
                     Riwayat Mutasi Bulan Ini
@@ -130,24 +146,35 @@
                         <tbody class="divide-y divide-gray-100">
                             @forelse($mutations as $m)
                             <tr class="hover:bg-blue-50/20 transition group">
-                                <td class="p-4">
+                                <td class="p-4 align-top">
                                     <span class="font-bold block uppercase {{ $m->type == 'PRIVE' ? 'text-red-600' : 'text-green-600' }}">
-                                        {{ $m->type == 'PRIVE' ? 'PRIVE (AMBILAN)' : 'SETOR MODAL' }}
+                                        {{ $m->type == 'PRIVE' ? 'PRIVE (KELUAR)' : 'MODAL (MASUK)' }}
                                     </span>
-                                    <span class="text-gray-400 font-mono text-[10px]">{{ \Carbon\Carbon::parse($m->date)->format('d/m/Y') }}</span>
+                                    <span class="text-gray-400 font-mono text-[10px] block mt-0.5">{{ \Carbon\Carbon::parse($m->date)->format('d/m/Y') }}</span>
                                 </td>
-                                <td class="p-4 text-right font-mono font-bold text-gray-700">
+                                
+                                {{-- TAMBAHAN INFO CABANG, KAS, DAN KETERANGAN --}}
+                                <td class="p-4 align-top">
+                                    <span class="block text-[11px] font-bold text-gray-800 uppercase">{{ $m->branch_name ?? 'PUSAT' }}</span>
+                                    <span class="block text-[10px] text-blue-600 font-bold uppercase mt-0.5">Laci: {{ $m->account_name ?? 'KAS DEFAULT' }}</span>
+                                    @if($m->description)
+                                        <span class="block text-[10px] text-gray-500 italic mt-1 font-medium">"{{ $m->description }}"</span>
+                                    @endif
+                                </td>
+
+                                <td class="p-4 text-right font-mono font-bold text-gray-700 align-top">
                                     Rp {{ number_format($m->amount) }}
                                 </td>
-                                <td class="p-4 text-center w-10">
-                                    <form action="{{ route('keuangan.ekuitas.destroy', $m->id) }}" method="POST" onsubmit="return confirm('Hapus data ini?');">
+                                <td class="p-4 text-center w-10 align-top">
+                                    <form action="{{ route('keuangan.ekuitas.destroy', $m->id) }}" method="POST" onsubmit="return confirm('Yakin ingin membatalkan transaksi ini?\n\nSaldo Kas di laci dan Jurnal Akuntansi akan otomatis kembali seperti semula.');">
                                         @csrf @method('DELETE')
-                                        <button class="text-gray-300 hover:text-red-600 font-bold transition text-xl leading-none" title="Hapus">&times;</button>
+                                        <button class="text-gray-300 hover:text-red-600 font-bold transition text-xl leading-none" title="Hapus & Kembalikan Saldo">&times;</button>
                                     </form>
                                 </td>
                             </tr>
                             @empty
-                            <tr><td colspan="3" class="p-8 text-center text-gray-400 italic">Belum ada data mutasi.</td></tr>
+                            {{-- Ganti colspan jadi 4 karena kita tambah 1 kolom --}}
+                            <tr><td colspan="4" class="p-8 text-center text-gray-400 italic">Belum ada data mutasi.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -158,14 +185,12 @@
         {{-- BAGIAN 2: LAPORAN (KANAN) --}}
         <div class="lg:col-span-2 laporan-section bg-white p-8 rounded-xl shadow-sm border border-gray-200" id="printableArea">
             
-            {{-- HEADER CETAK --}}
             <div class="print-header">
                 <h1 class="text-xl font-bold uppercase tracking-widest">PT. DINAR MITRA PRATAMA</h1>
                 <h2 class="text-lg font-bold mt-2">LAPORAN PERUBAHAN EKUITAS</h2>
                 <p class="text-xs mt-1">Periode: {{ date('F Y', mktime(0, 0, 0, $month, 1, $year)) }}</p>
             </div>
 
-            {{-- HEADER WEB --}}
             <div class="no-print mb-10 border-b border-gray-100 pb-6 text-center">
                 <h2 class="text-xl font-bold text-gray-800 uppercase tracking-widest">Laporan Perubahan Modal</h2>
                 <h3 class="text-lg font-bold text-primary uppercase tracking-wide mt-1">PT. DINAR MITRA PRATAMA</h3>
@@ -176,13 +201,11 @@
 
             <div class="text-gray-800 text-sm md:text-base font-serif space-y-8">
                 
-                {{-- MODAL AWAL --}}
                 <div class="flex justify-between items-center py-3 border-b border-gray-200">
                     <span class="font-bold text-gray-600 uppercase text-xs tracking-wider">Modal Awal (1 {{ date('M Y', mktime(0, 0, 0, $month, 1, $year)) }})</span>
                     <span class="font-mono font-bold text-xl text-gray-800">Rp {{ number_format($modalAwal) }}</span>
                 </div>
 
-                {{-- PENAMBAHAN --}}
                 <div class="pl-6 border-l-4 border-green-100 rounded-l-sm">
                     <h4 class="font-bold text-green-700 text-xs mb-3 uppercase tracking-widest flex items-center gap-2">
                         <span class="w-2 h-2 bg-green-500 rounded-full"></span> Penambahan
@@ -201,7 +224,6 @@
                     </div>
                 </div>
 
-                {{-- PENGURANGAN --}}
                 <div class="pl-6 border-l-4 border-red-100 rounded-l-sm">
                     <h4 class="font-bold text-red-700 text-xs mb-3 uppercase tracking-widest flex items-center gap-2">
                          <span class="w-2 h-2 bg-red-500 rounded-full"></span> Pengurangan
@@ -216,7 +238,6 @@
                     </div>
                 </div>
 
-                {{-- MODAL AKHIR (Primary Style) --}}
                 <div class="mt-10 p-6 rounded-xl bg-primary text-white bg-accent shadow-lg shadow-blue-200 relative overflow-hidden">
                     <div class="absolute right-0 top-0 w-32 h-32 bg-white/10 rounded-full -mr-8 -mt-8 blur-2xl"></div>
                     <div class="flex justify-between items-center relative z-10">
@@ -232,7 +253,6 @@
                     </div>
                 </div>
 
-                {{-- TANDA TANGAN (PRINT ONLY) --}}
                 <div class="mt-16 hidden print:flex justify-end text-center break-inside-avoid pt-10">
                     <div class="w-64">
                         <p class="mb-1 text-xs">Denpasar, {{ date('t F Y', mktime(0, 0, 0, $month, 1, $year)) }}</p>
