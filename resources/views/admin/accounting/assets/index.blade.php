@@ -27,7 +27,7 @@
         </div>
     </div>
 
-    {{-- ALERT SUCCESS --}}
+    {{-- ALERT SUCCESS & ERROR --}}
     @if(session('success'))
     <div x-data="{ show: true }" x-show="show" class="mb-6 bg-green-50 border-l-4 border-green-500 text-green-700 p-4 rounded shadow-sm flex items-center justify-between">
         <div class="flex items-center gap-2">
@@ -35,6 +35,20 @@
             <span class="text-sm font-bold">{{ session('success') }}</span>
         </div>
         <button @click="show = false" class="text-green-700 hover:text-green-900 font-bold text-lg">&times;</button>
+    </div>
+    @endif
+
+    @if($errors->any())
+    <div x-data="{ show: true }" x-show="show" class="mb-6 bg-red-50 border-l-4 border-red-500 text-red-700 p-4 rounded shadow-sm flex items-center justify-between">
+        <div class="flex items-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            <ul class="text-sm font-bold list-disc list-inside">
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+        <button @click="show = false" class="text-red-700 hover:text-red-900 font-bold text-lg">&times;</button>
     </div>
     @endif
 
@@ -59,8 +73,8 @@
                         <td class="px-6 py-4 border-r border-gray-100">
                             <div class="font-bold text-gray-800 uppercase">{{ $asset->name }}</div>
                             <div class="text-[10px] text-gray-400 font-mono mt-0.5">{{ $asset->serial_number ?? '-' }}</div>
-                            <span class="text-[9px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded border border-gray-200 mt-1 inline-block uppercase font-bold tracking-wider">
-                                {{ $asset->branch->name ?? 'PUSAT' }}
+                            <span class="text-[9px] bg-blue-100 text-blue-800 px-2 py-0.5 rounded border border-blue-200 mt-1 inline-block uppercase font-bold tracking-wider">
+                                {{ $asset->branch->name ?? 'TIDAK TERIKAT' }}
                             </span>
                         </td>
                         <td class="px-6 py-4 text-gray-600 border-r border-gray-100 whitespace-nowrap">
@@ -134,9 +148,10 @@
                         <input type="date" name="purchase_date" class="w-full border-gray-300 rounded-lg p-2.5 text-sm focus:ring-primary focus:border-primary" required>
                     </div>
                     <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Lokasi Aset</label>
-                        <select name="branch_id" class="w-full border-gray-300 rounded-lg p-2.5 text-sm focus:ring-primary focus:border-primary">
-                            <option value="">KANTOR PUSAT</option>
+                        {{-- [PERBAIKAN] Menambahkan attribute required dan disabled option default --}}
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Lokasi Aset (Wajib)</label>
+                        <select name="branch_id" class="w-full border-gray-300 rounded-lg p-2.5 text-sm font-bold text-blue-700 focus:ring-primary focus:border-primary" required>
+                            <option value="" disabled selected>-- Pilih Cabang --</option>
                             @foreach($branches as $b)
                             <option value="{{ $b->id }}">{{ $b->name }}</option>
                             @endforeach

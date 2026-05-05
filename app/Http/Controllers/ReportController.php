@@ -12,7 +12,7 @@ use App\Models\EquityMutation;
 use App\Models\ChartOfAccount;
 use App\Models\JournalItem;
 use App\Models\User; 
-use App\Models\AssetDepreciation; // [TAMBAHAN BARU] Import model penyusutan
+use App\Models\AssetDepreciation; // [BARU] Import model penyusutan aset
 use App\Services\AccountingService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -132,7 +132,7 @@ class ReportController extends Controller
     }
 
     // =======================================================================
-    // BAGIAN 3: LAPORAN KEUANGAN
+    // BAGIAN 3: LAPORAN KEUANGAN (SINKRON 100% DENGAN MUTASI BULANAN)
     // =======================================================================
 
     public function labaRugi(Request $request)
@@ -166,16 +166,16 @@ class ReportController extends Controller
                         ->groupBy('category')
                         ->get();
 
-        // [TAMBAHAN BARU] HITUNG PENYUSUTAN ASET BULAN INI (NON-TUNAI)
+        // [BARU] HITUNG PENYUSUTAN ASET (NON-TUNAI) DENGAN LOGIKA FILTER CABANG
         $depreciationTotal = AssetDepreciation::whereMonth('date', $month)
             ->whereYear('date', $year)
             ->when($branchId, function($query) use ($branchId) {
-                // Filter berdasarkan lokasi cabang tempat aset itu berada
+                // Relasi Cerdas: Hanya tarik penyusutan dari aset yang berlokasi di cabang terpilih
                 $query->whereHas('asset', fn($q) => $q->where('branch_id', $branchId));
             })
             ->sum('amount');
 
-        // Jika ada penyusutan, susupkan ke dalam daftar Beban agar otomatis tercetak di HTML
+        // Jika ada penyusutan, susupkan ke dalam daftar Beban agar otomatis tercetak di tabel HTML
         if ($depreciationTotal > 0) {
             $expenses->push((object)[
                 'category' => 'PENYUSUTAN ASET TETAP',
@@ -183,87 +183,43 @@ class ReportController extends Controller
             ]);
         }
 
-        // Jumlahkan seluruh beban + penyusutan
+        // Jumlahkan seluruh beban operasional + beban penyusutan
         $totalBeban = $expenses->sum('total');
 
-        // 3. HITUNG VALUASI AWAL DAN AKHIR REAL-TIME
-        $currencies = Currency::where('is_active', 1)->get();
+        // 3. LOGIKA HPP SINKRON 100% DENGAN MUTASI BULANAN
+        // Kita gunakan persis mesin Back-Calculation dari MutationController
+        $endData = $this->getAccumulatedStart($endDate->copy()->addDay()->format('Y-m-d'), $branchId);
+        $realEndStocks = $endData['stocks'];
+
+        $startDataDummy = $this->getAccumulatedStart($startDate->format('Y-m-d'), $branchId);
+        $dummyStocks = $startDataDummy['stocks'];
+
+        $tempCurrencyReport = $this->calculateForexMutation($trxAll, $dummyStocks, $startDate->format('Y-m-d'), $startDate, $endDate, $branchId);
+
         $valuasiAwalBulan = 0;
         $nilaiStokAkhir = 0;
 
-        foreach ($currencies as $curr) {
-            $code = $curr->code;
+        foreach ($tempCurrencyReport as $row) {
+            $code = $row['currency'];
+            $realQtyEnd = $realEndStocks[$code]['qty'] ?? 0;
+            $realRateEnd = $realEndStocks[$code]['rate'] ?? 0;
+            $realValEnd = $realQtyEnd * $realRateEnd;
 
-            $lastCap = InitialCapital::whereDate('date', '<=', $endDate->format('Y-m-d'))
-                        ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                        ->orderBy('date', 'desc')->first();
-                        
-            $capStocks = ($lastCap && $lastCap->forex_stocks) ? (is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks) : [];
-            $qty = $capStocks[$code]['qty'] ?? 0;
-            $avgRate = $capStocks[$code]['rate'] ?? 0;
-            $dateCash = $lastCap ? $lastCap->date : '2000-01-01';
-
-            $trxGap = Transaction::where('status', 'done')
-                        ->where('currency', $code)
-                        ->where('created_at', '>=', $dateCash . ' 00:00:00')
-                        ->where('created_at', '<=', $endDate->format('Y-m-d') . ' 23:59:59')
-                        ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
-                        ->orderBy('created_at')->get();
+            $qtyBeli = $row['beli']['qty']; $qtyJual = $row['jual']['qty'];
+            $derivedQtyStart = $realQtyEnd - $qtyBeli + $qtyJual;
+            $rateStart = $row['awal']['rate']; 
             
-            $trxBeforeStart = $trxGap->filter(fn($t) => $t->created_at < $startDate);
-            $trxDuringMonth = $trxGap->filter(fn($t) => $t->created_at >= $startDate);
-
-            // SIMULASI RATE MODAL SAMPAI TANGGAL 1
-            foreach ($trxBeforeStart as $t) {
-                if ($t->type == 'buy') {
-                    if ($qty <= 0) {
-                         if ($t->amount_foreign != 0) $avgRate = $t->total_idr / $t->amount_foreign;
-                         $qty += $t->amount_foreign;
-                    } else {
-                         $valBefore = $qty * $avgRate; 
-                         $valNew = $t->total_idr; 
-                         $qty += $t->amount_foreign;
-                         if ($qty > 0) $avgRate = ($valBefore + $valNew) / $qty; else $avgRate = 0;
-                    }
-                } else { $qty -= $t->amount_foreign; }
+            // Logika Fallback Cerdas (Sama persis dengan Mutasi Bulanan)
+            if ($rateStart == 0 && $derivedQtyStart > 0) {
+                if ($realRateEnd > 0) $rateStart = $realRateEnd;
+                elseif ($qtyBeli > 0) $rateStart = $row['beli']['total'] / $qtyBeli; 
+                elseif ($qtyJual > 0) $rateStart = $row['jual']['total'] / $qtyJual; 
             }
+            
+            $derivedValStart = $derivedQtyStart * $rateStart;
 
-            $rateAwal = $avgRate;
-
-            // SIMULASI LANJUTAN UNTUK MENCARI STOK AKHIR
-            $qtyAkhir = $qty;
-            $avgRateAkhir = $avgRate;
-            foreach ($trxDuringMonth as $t) {
-                if ($t->type == 'buy') {
-                    if ($qtyAkhir <= 0) {
-                         if ($t->amount_foreign != 0) $avgRateAkhir = $t->total_idr / $t->amount_foreign;
-                         $qtyAkhir += $t->amount_foreign;
-                    } else {
-                         $valBefore = $qtyAkhir * $avgRateAkhir; 
-                         $valNew = $t->total_idr; 
-                         $qtyAkhir += $t->amount_foreign;
-                         if ($qtyAkhir > 0) $avgRateAkhir = ($valBefore + $valNew) / $qtyAkhir; else $avgRateAkhir = 0;
-                    }
-                } else { $qtyAkhir -= $t->amount_foreign; }
-            }
-
-            // HITUNG MUNDUR QTY AWAL
-            $trxCurr = $trxAll->where('currency', $code);
-            $qtyBeli = $trxCurr->where('type', 'buy')->sum('amount_foreign');
-            $idrBeli = $trxCurr->where('type', 'buy')->sum('total_idr');
-            $qtyJual = $trxCurr->where('type', 'sell')->sum('amount_foreign');
-            $idrJual = $trxCurr->where('type', 'sell')->sum('total_idr');
-
-            $derivedQtyStart = $qtyAkhir - $qtyBeli + $qtyJual;
-
-            if ($rateAwal == 0 && $derivedQtyStart > 0) {
-                if ($avgRateAkhir > 0) $rateAwal = $avgRateAkhir;
-                elseif ($qtyBeli > 0) $rateAwal = $idrBeli / $qtyBeli;
-                elseif ($qtyJual > 0) $rateAwal = $idrJual / $qtyJual;
-            }
-
-            $valuasiAwalBulan += ($derivedQtyStart * $rateAwal);
-            $nilaiStokAkhir += ($qtyAkhir * $avgRateAkhir);
+            $valuasiAwalBulan += $derivedValStart;
+            $nilaiStokAkhir += $realValEnd;
         }
 
         // 4. RUMUS FINAL
@@ -416,5 +372,126 @@ class ReportController extends Controller
         AccountingService::deleteEquityMutationJournal($mutation->id);
         $mutation->delete();
         return back()->with('success', 'Data berhasil dihapus dan jurnal dibatalkan.');
+    }
+
+    // =========================================================================
+    // HELPER FUNCTIONS (Kloning dari Mutasi Bulanan agar 100% Sinkron)
+    // =========================================================================
+
+    private function getAccumulatedStart($targetDate, $branchId) {
+        if ($branchId && $branchId != -1) { $branchIds = [$branchId]; } else { $branchIds = Branch::pluck('id')->toArray(); }
+        $allCurrencies = Currency::where('is_active', 1)->get();
+        
+        $totalStocks = []; 
+
+        foreach ($branchIds as $bId) {
+            $lastCap = InitialCapital::where('branch_id', $bId)->whereDate('date', '<=', $targetDate)->orderBy('date', 'desc')->first();
+            $dateCash  = $lastCap ? $lastCap->date : '2000-01-01';
+            $capStocks = ($lastCap && $lastCap->forex_stocks) ? (is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks) : [];
+
+            foreach ($allCurrencies as $curr) {
+                $code = $curr->code;
+                $sData = $capStocks[$code] ?? ['qty' => 0, 'rate' => 0];
+                $qty = $sData['qty'];
+                $avgRate = $sData['rate'];
+                
+                $trxGap = Transaction::where('status', 'done')->where('branch_id', $bId)->where('currency', $code)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('created_at', '<', $targetDate . ' 00:00:00')->orderBy('created_at')->get(); 
+                
+                foreach ($trxGap as $t) {
+                    if ($t->type == 'buy') {
+                        if ($qty <= 0) {
+                             if ($t->amount_foreign != 0) $avgRate = $t->total_idr / $t->amount_foreign;
+                             $qty += $t->amount_foreign;
+                        } else {
+                             $valBefore = $qty * $avgRate; 
+                             $valNew = $t->total_idr; 
+                             $qty += $t->amount_foreign;
+                             if ($qty > 0) $avgRate = ($valBefore + $valNew) / $qty; else $avgRate = 0;
+                        }
+                    } else { $qty -= $t->amount_foreign; }
+                }
+                if (!isset($totalStocks[$code])) $totalStocks[$code] = ['qty'=>0, 'val'=>0];
+                $totalStocks[$code]['qty'] += $qty; $totalStocks[$code]['val'] += ($qty * $avgRate);
+            }
+        }
+        
+        $finalStocks = [];
+        foreach ($totalStocks as $code => $dt) {
+            $finalStocks[$code] = ['qty' => $dt['qty'], 'rate' => ($dt['qty'] != 0) ? ($dt['val'] / $dt['qty']) : 0];
+        }
+        return ['stocks' => $finalStocks];
+    }
+
+    private function calculateForexMutation($transactions, $checkpointStocks, $checkpointDate, $periodStart, $periodEnd, $branchId) {
+        $currencies = Currency::where('is_active', 1)->orderBy('id', 'asc')->get();
+        $report = [];
+
+        foreach($currencies as $curr) {
+            $code = $curr->code;
+            $stockData = $checkpointStocks[$code] ?? ['qty' => 0, 'rate' => 0];
+            $qtyAwal = $stockData['qty'];
+            $rateModal = $stockData['rate'];
+
+            if (Carbon::parse($periodStart)->format('Y-m-d') > $checkpointDate) {
+                $prevStockTrx = Transaction::where('status', 'done')->where('currency', $code)->whereDate('created_at', '>=', $checkpointDate)->where('created_at', '<', $periodStart);
+                if($branchId && $branchId != -1) $prevStockTrx->where('branch_id', $branchId);
+                $prevTrxGet = $prevStockTrx->get(); 
+                foreach($prevTrxGet as $pTrx) {
+                    if ($pTrx->type == 'buy') {
+                         if ($qtyAwal <= 0) {
+                             if ($pTrx->amount_foreign != 0) $rateModal = $pTrx->total_idr / $pTrx->amount_foreign;
+                             $qtyAwal += $pTrx->amount_foreign;
+                         } else {
+                             $totalVal = ($qtyAwal * $rateModal) + $pTrx->total_idr; 
+                             $totalQty = $qtyAwal + $pTrx->amount_foreign;
+                             if ($totalQty > 0) $rateModal = $totalVal / $totalQty; 
+                             $qtyAwal += $pTrx->amount_foreign;
+                         }
+                    } elseif ($pTrx->type == 'sell') { $qtyAwal -= $pTrx->amount_foreign; }
+                }
+            }
+
+            $valStartItem = $qtyAwal * $rateModal;
+            $trxCurr = $transactions->where('currency', $code)->sortBy('created_at');
+            $beliQtyTotal = 0; $beliIdrTotal = 0; $jualQtyTotal = 0; $jualIdrTotal = 0;
+            $runningQty = $qtyAwal; $runningRate = $rateModal;
+
+            foreach ($trxCurr as $trx) {
+                if ($trx->type === 'buy') {
+                    if ($runningQty <= 0) {
+                        if ($trx->amount_foreign != 0) {
+                            $runningRate = $trx->total_idr / $trx->amount_foreign;
+                        }
+                    } else {
+                        $oldValuation = $runningQty * $runningRate; 
+                        $newBuyVal = $trx->total_idr; 
+                        $totalQty = $runningQty + $trx->amount_foreign;
+                        
+                        if ($totalQty != 0) { 
+                            $runningRate = ($oldValuation + $newBuyVal) / $totalQty; 
+                        } 
+                    }
+
+                    $runningQty += $trx->amount_foreign; 
+                    $beliQtyTotal += $trx->amount_foreign; 
+                    $beliIdrTotal += $trx->total_idr;
+                    
+                } elseif ($trx->type === 'sell') {
+                    $runningQty -= $trx->amount_foreign; 
+                    $jualQtyTotal += $trx->amount_foreign; 
+                    $jualIdrTotal += $trx->total_idr;
+                }
+            }
+            $qtyAkhir = $runningQty; $avgRateAkhir = $runningRate; $valEndItem = $qtyAkhir * $avgRateAkhir;
+
+            $report[] = [
+                'currency' => $code,
+                'awal'     => ['qty' => $qtyAwal, 'rate' => $rateModal, 'total' => $valStartItem],
+                'beli'     => ['qty' => $beliQtyTotal, 'total' => $beliIdrTotal],
+                'jual'     => ['qty' => $jualQtyTotal, 'total' => $jualIdrTotal],
+                'akhir'    => ['qty' => $qtyAkhir, 'avgRate' => $avgRateAkhir, 'valuation' => $valEndItem]
+            ];
+        }
+        return $report;
     }
 }
