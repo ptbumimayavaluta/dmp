@@ -12,6 +12,7 @@ use App\Models\EquityMutation;
 use App\Models\ChartOfAccount;
 use App\Models\JournalItem;
 use App\Models\User; 
+use App\Models\AssetDepreciation; // [TAMBAHAN BARU] Import model penyusutan
 use App\Services\AccountingService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -131,7 +132,7 @@ class ReportController extends Controller
     }
 
     // =======================================================================
-    // BAGIAN 3: LAPORAN KEUANGAN (PERBAIKAN LOGIKA HPP - HITUNG MUNDUR)
+    // BAGIAN 3: LAPORAN KEUANGAN
     // =======================================================================
 
     public function labaRugi(Request $request)
@@ -157,16 +158,35 @@ class ReportController extends Controller
         $totalPenjualan = $trxAll->where('type', 'sell')->sum('total_idr');
         $totalPembelian = $trxAll->where('type', 'buy')->sum('total_idr');
         
-        // 2. HITUNG BEBAN
+        // 2. HITUNG BEBAN (UANG KELUAR)
         $expenses = Expense::select('category', DB::raw('SUM(amount) as total'))
                         ->whereMonth('date', $month)
                         ->whereYear('date', $year)
                         ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                         ->groupBy('category')
                         ->get();
+
+        // [TAMBAHAN BARU] HITUNG PENYUSUTAN ASET BULAN INI (NON-TUNAI)
+        $depreciationTotal = AssetDepreciation::whereMonth('date', $month)
+            ->whereYear('date', $year)
+            ->when($branchId, function($query) use ($branchId) {
+                // Filter berdasarkan lokasi cabang tempat aset itu berada
+                $query->whereHas('asset', fn($q) => $q->where('branch_id', $branchId));
+            })
+            ->sum('amount');
+
+        // Jika ada penyusutan, susupkan ke dalam daftar Beban agar otomatis tercetak di HTML
+        if ($depreciationTotal > 0) {
+            $expenses->push((object)[
+                'category' => 'PENYUSUTAN ASET TETAP',
+                'total' => $depreciationTotal
+            ]);
+        }
+
+        // Jumlahkan seluruh beban + penyusutan
         $totalBeban = $expenses->sum('total');
 
-        // 3. HITUNG VALUASI AWAL DAN AKHIR REAL-TIME (SINKRON DGN MUTASI)
+        // 3. HITUNG VALUASI AWAL DAN AKHIR REAL-TIME
         $currencies = Currency::where('is_active', 1)->get();
         $valuasiAwalBulan = 0;
         $nilaiStokAkhir = 0;
@@ -174,7 +194,6 @@ class ReportController extends Controller
         foreach ($currencies as $curr) {
             $code = $curr->code;
 
-            // Ambil checkpoint modal terakhir
             $lastCap = InitialCapital::whereDate('date', '<=', $endDate->format('Y-m-d'))
                         ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                         ->orderBy('date', 'desc')->first();
@@ -184,7 +203,6 @@ class ReportController extends Controller
             $avgRate = $capStocks[$code]['rate'] ?? 0;
             $dateCash = $lastCap ? $lastCap->date : '2000-01-01';
 
-            // Ambil semua transaksi dari checkpoint sampai akhir bulan
             $trxGap = Transaction::where('status', 'done')
                         ->where('currency', $code)
                         ->where('created_at', '>=', $dateCash . ' 00:00:00')
@@ -192,11 +210,10 @@ class ReportController extends Controller
                         ->when($branchId, fn($q) => $q->where('branch_id', $branchId))
                         ->orderBy('created_at')->get();
             
-            // Pisahkan transaksi sebelum bulan ini (GAP) dan selama bulan ini
             $trxBeforeStart = $trxGap->filter(fn($t) => $t->created_at < $startDate);
             $trxDuringMonth = $trxGap->filter(fn($t) => $t->created_at >= $startDate);
 
-            // A. SIMULASI RATE MODAL SAMPAI TANGGAL 1 (AWAL BULAN)
+            // SIMULASI RATE MODAL SAMPAI TANGGAL 1
             foreach ($trxBeforeStart as $t) {
                 if ($t->type == 'buy') {
                     if ($qty <= 0) {
@@ -211,9 +228,9 @@ class ReportController extends Controller
                 } else { $qty -= $t->amount_foreign; }
             }
 
-            $rateAwal = $avgRate; // Rate akurat di tanggal 1 pagi
+            $rateAwal = $avgRate;
 
-            // B. SIMULASI LANJUTAN UNTUK MENCARI STOK AKHIR
+            // SIMULASI LANJUTAN UNTUK MENCARI STOK AKHIR
             $qtyAkhir = $qty;
             $avgRateAkhir = $avgRate;
             foreach ($trxDuringMonth as $t) {
@@ -230,7 +247,7 @@ class ReportController extends Controller
                 } else { $qtyAkhir -= $t->amount_foreign; }
             }
 
-            // C. HITUNG MUNDUR QTY AWAL
+            // HITUNG MUNDUR QTY AWAL
             $trxCurr = $trxAll->where('currency', $code);
             $qtyBeli = $trxCurr->where('type', 'buy')->sum('amount_foreign');
             $idrBeli = $trxCurr->where('type', 'buy')->sum('total_idr');
@@ -239,14 +256,12 @@ class ReportController extends Controller
 
             $derivedQtyStart = $qtyAkhir - $qtyBeli + $qtyJual;
 
-            // Fallback rate jika kosong
             if ($rateAwal == 0 && $derivedQtyStart > 0) {
                 if ($avgRateAkhir > 0) $rateAwal = $avgRateAkhir;
                 elseif ($qtyBeli > 0) $rateAwal = $idrBeli / $qtyBeli;
                 elseif ($qtyJual > 0) $rateAwal = $idrJual / $qtyJual;
             }
 
-            // D. REKAP TOTAL
             $valuasiAwalBulan += ($derivedQtyStart * $rateAwal);
             $nilaiStokAkhir += ($qtyAkhir * $avgRateAkhir);
         }
