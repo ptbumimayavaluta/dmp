@@ -294,15 +294,17 @@ class MutationController extends Controller
                         ->where('payment_method', 'TRANSFER')
                         ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
                         ->when($userId, fn($q) => $q->where('user_id', $userId)) 
+                        ->select('bank_account_id', 'created_at', 'type', 'total_idr')
                         ->get();
 
         $allBankMut = InternalMutation::whereIn('bank_account_id', $bankIds)
                         ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                        ->select('bank_account_id', 'transaction_date', 'type', 'amount')
                         ->get();
                         
-        // [BARU] Ambil data Ekuitas yang nyangkut di Bank
         $allEqMut = EquityMutation::whereIn('account_id', $bankIds)
                         ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                        ->select('account_id', 'date', 'type', 'amount')
                         ->get();
 
         $bankReport = [];
@@ -353,9 +355,15 @@ class MutationController extends Controller
             $rateModal = $stockData['rate'];
 
             if (Carbon::parse($periodStart)->format('Y-m-d') > $checkpointDate) {
-                $prevStockTrx = Transaction::where('status', 'done')->where('currency', $code)->whereDate('created_at', '>=', $checkpointDate)->where('created_at', '<', $periodStart);
+                $prevStockTrx = Transaction::where('status', 'done')
+                    ->where('currency', $code)
+                    ->where('created_at', '>=', $checkpointDate . ' 00:00:00')
+                    ->where('created_at', '<', $periodStart)
+                    ->select('type', 'amount_foreign', 'total_idr', 'created_at');
+                    
                 if($branchId && $branchId != -1) $prevStockTrx->where('branch_id', $branchId);
                 $prevTrxGet = $prevStockTrx->get(); 
+                
                 foreach($prevTrxGet as $pTrx) {
                     if ($pTrx->type == 'buy') {
                          if ($qtyAwal <= 0) {
@@ -449,13 +457,23 @@ class MutationController extends Controller
             $branchEndCash = $startCash + $cashIn - $cashOut - $expenses + $bankToCash - $cashToBank + $eqSetorKas - $eqPriveKas;
             $totalCash += $branchEndCash;
 
+            $trxGaps = Transaction::where('status', 'done')
+                ->where('branch_id', $bId)
+                ->where('created_at', '>=', $dateCash . ' 00:00:00')
+                ->where('created_at', '<', $targetDate . ' 00:00:00')
+                ->select('currency', 'type', 'amount_foreign', 'total_idr', 'created_at')
+                ->orderBy('created_at')
+                ->get()
+                ->groupBy('currency');
+
             foreach ($allCurrencies as $curr) {
                 $code = $curr->code;
                 $sData = $capStocks[$code] ?? ['qty' => 0, 'rate' => 0];
                 $qty = $sData['qty'];
                 $avgRate = $sData['rate'];
                 
-                $trxGap = Transaction::where('status', 'done')->where('branch_id', $bId)->where('currency', $code)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('created_at', '<', $targetDate . ' 00:00:00')->orderBy('created_at')->get(); 
+                // Mengambil dari memory Collection, BUKAN query database berulang
+                $trxGap = $trxGaps->get($code, collect()); 
                 
                 foreach ($trxGap as $t) {
                     if ($t->type == 'buy') {
