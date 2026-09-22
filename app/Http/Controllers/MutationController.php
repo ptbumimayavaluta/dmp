@@ -431,7 +431,7 @@ class MutationController extends Controller
     private function getAccumulatedStart($targetDate, $branchId) {
         if ($branchId && $branchId != -1) { $branchIds = [$branchId]; } else { $branchIds = Branch::pluck('id')->toArray(); }
         $allCurrencies = Currency::where('is_active', 1)->get();
-        $bankIds = $this->getBankAccounts()->pluck('id')->toArray(); // Ambil ID Bank
+        $bankIds = $this->getBankAccounts()->pluck('id')->toArray(); 
         
         $totalCash = 0; $totalStocks = []; 
 
@@ -441,27 +441,40 @@ class MutationController extends Controller
             $dateCash  = $lastCap ? $lastCap->date : '2000-01-01';
             $capStocks = ($lastCap && $lastCap->forex_stocks) ? (is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks) : [];
 
-            $cashIn = Transaction::where('status', 'done')->where('branch_id', $bId)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('created_at', '<', $targetDate . ' 00:00:00')->where('payment_method', 'CASH')->where('type', 'sell')->sum('total_idr');
-            $cashOut = Transaction::where('status', 'done')->where('branch_id', $bId)->where('created_at', '>=', $dateCash . ' 00:00:00')->where('created_at', '<', $targetDate . ' 00:00:00')->where('payment_method', 'CASH')->where('type', 'buy')->sum('total_idr');
+            // 1. Agregasi Uang Tunai menggunakan SQL SUM (Aman, Cepat, Tanpa Looping PHP)
+            $cashFlow = DB::table('transactions')
+                ->where('status', 'done')
+                ->where('branch_id', $bId)
+                ->where('created_at', '>=', $dateCash . ' 00:00:00')
+                ->where('created_at', '<', $targetDate . ' 00:00:00')
+                ->where('payment_method', 'CASH')
+                ->selectRaw("type, SUM(total_idr) as total")
+                ->groupBy('type')
+                ->pluck('total', 'type');
+                
+            $cashIn = $cashFlow['sell'] ?? 0;
+            $cashOut = $cashFlow['buy'] ?? 0;
+            
             $expenses = Expense::where('branch_id', $bId)->where('date', '>=', $dateCash)->where('date', '<', $targetDate)->sum('amount');
+            
             $qMut = InternalMutation::where('branch_id', $bId)->where('transaction_date', '>=', $dateCash)->where('transaction_date', '<', $targetDate);
             $bankToCash = (clone $qMut)->where('type', 'bank_to_cash')->sum('amount');
             $cashToBank = (clone $qMut)->where('type', 'cash_to_bank')->sum('amount');
             
-            // [BARU] Akumulasi History Ekuitas (Prive & Setor Modal) pada Laci Fisik (Selain Bank)
             $qEqMut = EquityMutation::where('branch_id', $bId)->where('date', '>=', $dateCash)->where('date', '<', $targetDate)->whereNotIn('account_id', $bankIds);
             $eqSetorKas = (clone $qEqMut)->where('type', 'SETOR_MODAL')->sum('amount');
             $eqPriveKas = (clone $qEqMut)->where('type', 'PRIVE')->sum('amount');
             
-            // Perhitungan Akhir Laci Fisik (Real-Time)
             $branchEndCash = $startCash + $cashIn - $cashOut - $expenses + $bankToCash - $cashToBank + $eqSetorKas - $eqPriveKas;
             $totalCash += $branchEndCash;
 
-            $trxGaps = Transaction::where('status', 'done')
+            // 2. Optimasi Valas: Eksekusi DB::table dan select hanya kolom yang dibutuhkan
+            $trxGaps = DB::table('transactions')
+                ->where('status', 'done')
                 ->where('branch_id', $bId)
                 ->where('created_at', '>=', $dateCash . ' 00:00:00')
                 ->where('created_at', '<', $targetDate . ' 00:00:00')
-                ->select('currency', 'type', 'amount_foreign', 'total_idr', 'created_at')
+                ->select('currency', 'type', 'amount_foreign', 'total_idr')
                 ->orderBy('created_at')
                 ->get()
                 ->groupBy('currency');
@@ -472,31 +485,40 @@ class MutationController extends Controller
                 $qty = $sData['qty'];
                 $avgRate = $sData['rate'];
                 
-                // Mengambil dari memory Collection, BUKAN query database berulang
                 $trxGap = $trxGaps->get($code, collect()); 
                 
                 foreach ($trxGap as $t) {
                     if ($t->type == 'buy') {
                         if ($qty <= 0) {
-                             if ($t->amount_foreign != 0) $avgRate = $t->total_idr / $t->amount_foreign;
-                             $qty += $t->amount_foreign;
+                            $avgRate = ($t->amount_foreign != 0) ? ($t->total_idr / $t->amount_foreign) : 0;
                         } else {
-                             $valBefore = $qty * $avgRate; 
-                             $valNew = $t->total_idr; 
-                             $qty += $t->amount_foreign;
-                             if ($qty > 0) $avgRate = ($valBefore + $valNew) / $qty; else $avgRate = 0;
+                            $valBefore = $qty * $avgRate; 
+                            $valNew = $t->total_idr; 
+                            $totalQty = $qty + $t->amount_foreign;
+                            $avgRate = ($valBefore + $valNew) / $totalQty; 
                         }
-                    } else { $qty -= $t->amount_foreign; }
+                        $qty += $t->amount_foreign;
+                    } else { 
+                        $qty -= $t->amount_foreign; 
+                    }
                 }
-                if (!isset($totalStocks[$code])) $totalStocks[$code] = ['qty'=>0, 'val'=>0];
-                $totalStocks[$code]['qty'] += $qty; $totalStocks[$code]['val'] += ($qty * $avgRate);
+                
+                if (!isset($totalStocks[$code])) $totalStocks[$code] = ['qty'=>0, 'pos_qty'=>0, 'pos_val'=>0];
+                
+                $totalStocks[$code]['qty'] += $qty;
+                if ($qty > 0) {
+                    $totalStocks[$code]['pos_qty'] += $qty;
+                    $totalStocks[$code]['pos_val'] += ($qty * $avgRate);
+                }
             }
         }
         
         $finalStocks = [];
         foreach ($totalStocks as $code => $dt) {
-            $finalStocks[$code] = ['qty' => $dt['qty'], 'rate' => ($dt['qty'] != 0) ? ($dt['val'] / $dt['qty']) : 0];
+            $globalRate = ($dt['pos_qty'] > 0) ? ($dt['pos_val'] / $dt['pos_qty']) : 0;
+            $finalStocks[$code] = ['qty' => $dt['qty'], 'rate' => $globalRate];
         }
+        
         return ['cash' => $totalCash, 'stocks' => $finalStocks];
     }
 }
