@@ -9,22 +9,38 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('transactions', function (Blueprint $table) {
-            $table->index('created_at');      // Biar filter tanggal cepat
-            $table->index('status');          // Biar filter status cepat
-            $table->index('payment_method');  // Biar filter CASH/TRANSFER cepat
-            $table->index('type');            // Biar filter buy/sell cepat
-            $table->index('currency');        // Biar filter kode valas cepat
+            // Cek satu per satu sebelum menambahkan indeks
+            if (!Schema::hasIndex('transactions', 'transactions_status_index')) {
+                $table->index('status');
+            }
+            if (!Schema::hasIndex('transactions', 'transactions_payment_method_index')) {
+                $table->index('payment_method');
+            }
+            if (!Schema::hasIndex('transactions', 'transactions_type_index')) {
+                $table->index('type');
+            }
+            if (!Schema::hasIndex('transactions', 'transactions_currency_index')) {
+                $table->index('currency');
+            }
+            // Kolom created_at dilewati karena sudah ada di database
         });
     }
 
     public function down(): void
     {
         Schema::table('transactions', function (Blueprint $table) {
-            $table->dropIndex(['created_at']);
-            $table->dropIndex(['status']);
-            $table->dropIndex(['payment_method']);
-            $table->dropIndex(['type']);
-            $table->dropIndex(['currency']);
+            if (Schema::hasIndex('transactions', 'transactions_status_index')) {
+                $table->dropIndex(['status']);
+            }
+            if (Schema::hasIndex('transactions', 'transactions_payment_method_index')) {
+                $table->dropIndex(['payment_method']);
+            }
+            if (Schema::hasIndex('transactions', 'transactions_type_index')) {
+                $table->dropIndex(['type']);
+            }
+            if (Schema::hasIndex('transactions', 'transactions_currency_index')) {
+                $table->dropIndex(['currency']);
+            }
         });
     }
 };
