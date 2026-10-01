@@ -8,10 +8,11 @@ use App\Models\Branch;
 use App\Models\Currency;
 use App\Models\Expense;
 use App\Models\InitialCapital;
+use App\Models\MonthlyBalanceSnapshot;
 use App\Models\User;
 use App\Models\ChartOfAccount;
 use App\Models\InternalMutation;
-use App\Models\EquityMutation; // [BARU] Import model Equity
+use App\Models\EquityMutation;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB; 
@@ -290,56 +291,99 @@ class MutationController extends Controller
         $bankAccounts = $this->getBankAccounts();
         $bankIds = $bankAccounts->pluck('id')->toArray();
 
-        $allBankTrx = Transaction::where('status', 'done')->whereIn('bank_account_id', $bankIds)
-                        ->where('payment_method', 'TRANSFER')
-                        ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
-                        ->when($userId, fn($q) => $q->where('user_id', $userId)) 
-                        ->select('bank_account_id', 'created_at', 'type', 'total_idr')
-                        ->get();
-
-        $allBankMut = InternalMutation::whereIn('bank_account_id', $bankIds)
-                        ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
-                        ->select('bank_account_id', 'transaction_date', 'type', 'amount')
-                        ->get();
-                        
-        $allEqMut = EquityMutation::whereIn('account_id', $bankIds)
-                        ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
-                        ->select('account_id', 'date', 'type', 'amount')
-                        ->get();
-
         $bankReport = [];
 
         foreach ($bankAccounts as $bank) {
+            $bankId = $bank->id;
             $manualOpening = $bank->opening_balance ?? 0;
 
-            $histTrxSell = $allBankTrx->where('bank_account_id', $bank->id)->where('created_at', '<', $startStr . ' 00:00:00')->where('type', 'sell')->sum('total_idr');
-            $histTrxBuy = $allBankTrx->where('bank_account_id', $bank->id)->where('created_at', '<', $startStr . ' 00:00:00')->where('type', 'buy')->sum('total_idr');
-            $histMutIn = $allBankMut->where('bank_account_id', $bank->id)->where('transaction_date', '<', $startStr)->where('type', 'cash_to_bank')->sum('amount'); 
-            $histMutOut = $allBankMut->where('bank_account_id', $bank->id)->where('transaction_date', '<', $startStr)->where('type', 'bank_to_cash')->sum('amount');
-            
-            // [BARU] History Prive & Modal Bank
-            $histEqSetor = $allEqMut->where('account_id', $bank->id)->filter(fn($i) => $i->date < $startStr)->where('type', 'SETOR_MODAL')->sum('amount');
-            $histEqPrive = $allEqMut->where('account_id', $bank->id)->filter(fn($i) => $i->date < $startStr)->where('type', 'PRIVE')->sum('amount');
+            // Hitung Histori Saldo Awal Langsung di SQL Database (Sangat Cepat & Hemat RAM)
+            $histTrxSell = Transaction::where('status', 'done')
+                ->where('bank_account_id', $bankId)
+                ->where('payment_method', 'TRANSFER')
+                ->where('created_at', '<', $startStr . ' 00:00:00')
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->when($userId, fn($q) => $q->where('user_id', $userId))
+                ->where('type', 'sell')->sum('total_idr');
+
+            $histTrxBuy = Transaction::where('status', 'done')
+                ->where('bank_account_id', $bankId)
+                ->where('payment_method', 'TRANSFER')
+                ->where('created_at', '<', $startStr . ' 00:00:00')
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->when($userId, fn($q) => $q->where('user_id', $userId))
+                ->where('type', 'buy')->sum('total_idr');
+
+            $histMutIn = InternalMutation::where('bank_account_id', $bankId)
+                ->where('transaction_date', '<', $startStr)
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->where('type', 'cash_to_bank')->sum('amount');
+
+            $histMutOut = InternalMutation::where('bank_account_id', $bankId)
+                ->where('transaction_date', '<', $startStr)
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->where('type', 'bank_to_cash')->sum('amount');
+
+            $histEqSetor = EquityMutation::where('account_id', $bankId)
+                ->where('date', '<', $startStr)
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->where('type', 'SETOR_MODAL')->sum('amount');
+
+            $histEqPrive = EquityMutation::where('account_id', $bankId)
+                ->where('date', '<', $startStr)
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->where('type', 'PRIVE')->sum('amount');
 
             $bankStart = $manualOpening + ($histTrxSell - $histTrxBuy) + ($histMutIn - $histMutOut) + $histEqSetor - $histEqPrive;
 
-            $todayTrx = $allBankTrx->where('bank_account_id', $bank->id)->filter(fn($i) => $i->created_at >= $startStr . ' 00:00:00' && $i->created_at <= $endStr . ' 23:59:59');
-            $bankInTrx = $todayTrx->where('type', 'sell')->sum('total_idr');
-            $bankOutTrx = $todayTrx->where('type', 'buy')->sum('total_idr');
+            // Transaksi Periode Berjalan
+            $bankInTrx = Transaction::where('status', 'done')
+                ->where('bank_account_id', $bankId)
+                ->where('payment_method', 'TRANSFER')
+                ->whereBetween('created_at', [$startStr . ' 00:00:00', $endStr . ' 23:59:59'])
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->when($userId, fn($q) => $q->where('user_id', $userId))
+                ->where('type', 'sell')->sum('total_idr');
 
-            $todayMut = $allBankMut->where('bank_account_id', $bank->id)->filter(function ($item) use ($startStr, $endStr) { $d = $item->transaction_date; return $d >= $startStr && $d <= $endStr; });
-            $bankInMut = $todayMut->where('type', 'cash_to_bank')->sum('amount');
-            $bankOutMut = $todayMut->where('type', 'bank_to_cash')->sum('amount');
+            $bankOutTrx = Transaction::where('status', 'done')
+                ->where('bank_account_id', $bankId)
+                ->where('payment_method', 'TRANSFER')
+                ->whereBetween('created_at', [$startStr . ' 00:00:00', $endStr . ' 23:59:59'])
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->when($userId, fn($q) => $q->where('user_id', $userId))
+                ->where('type', 'buy')->sum('total_idr');
 
-            // [BARU] Prive & Modal Bank Hari Ini
-            $todayEqSetor = $allEqMut->where('account_id', $bank->id)->filter(function ($item) use ($startStr, $endStr) { $d = $item->date; return $d >= $startStr && $d <= $endStr; })->where('type', 'SETOR_MODAL')->sum('amount');
-            $todayEqPrive = $allEqMut->where('account_id', $bank->id)->filter(function ($item) use ($startStr, $endStr) { $d = $item->date; return $d >= $startStr && $d <= $endStr; })->where('type', 'PRIVE')->sum('amount');
+            $bankInMut = InternalMutation::where('bank_account_id', $bankId)
+                ->whereBetween('transaction_date', [$startStr, $endStr])
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->where('type', 'cash_to_bank')->sum('amount');
 
-            $totalInBank = $bankInTrx + $bankInMut + $todayEqSetor;
+            $bankOutMut = InternalMutation::where('bank_account_id', $bankId)
+                ->whereBetween('transaction_date', [$startStr, $endStr])
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->where('type', 'bank_to_cash')->sum('amount');
+
+            $todayEqSetor = EquityMutation::where('account_id', $bankId)
+                ->whereBetween('date', [$startStr, $endStr])
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->where('type', 'SETOR_MODAL')->sum('amount');
+
+            $todayEqPrive = EquityMutation::where('account_id', $bankId)
+                ->whereBetween('date', [$startStr, $endStr])
+                ->when($branchId && $branchId != -1, fn($q) => $q->where('branch_id', $branchId))
+                ->where('type', 'PRIVE')->sum('amount');
+
+            $totalInBank  = $bankInTrx + $bankInMut + $todayEqSetor;
             $totalOutBank = $bankOutTrx + $bankOutMut + $todayEqPrive;
-            $bankEnd = $bankStart + $totalInBank - $totalOutBank;
+            $bankEnd      = $bankStart + $totalInBank - $totalOutBank;
 
-            $bankReport[] = ['name' => $bank->name, 'start' => $bankStart, 'in' => $totalInBank, 'out' => $totalOutBank, 'end' => $bankEnd];
+            $bankReport[] = [
+                'name'  => $bank->name,
+                'start' => $bankStart,
+                'in'    => $totalInBank,
+                'out'   => $totalOutBank,
+                'end'   => $bankEnd
+            ];
         }
         return $bankReport;
     }
@@ -429,19 +473,49 @@ class MutationController extends Controller
      * [OPTIMIZED] FUNGSI HITUNG SALDO AWAL
      */
     private function getAccumulatedStart($targetDate, $branchId) {
-        if ($branchId && $branchId != -1) { $branchIds = [$branchId]; } else { $branchIds = Branch::pluck('id')->toArray(); }
+        if ($branchId && $branchId != -1) { 
+            $branchIds = [$branchId]; 
+        } else { 
+            $branchIds = Branch::pluck('id')->toArray(); 
+        }
+        
         $allCurrencies = Currency::where('is_active', 1)->get();
         $bankIds = $this->getBankAccounts()->pluck('id')->toArray(); 
         
-        $totalCash = 0; $totalStocks = []; 
+        $targetCarbon = Carbon::parse($targetDate);
+        $targetYear   = (int) $targetCarbon->year;
+        $targetMonth  = (int) $targetCarbon->month;
+
+        $totalCash = 0; 
+        $totalStocks = []; 
 
         foreach ($branchIds as $bId) {
-            $lastCap = InitialCapital::where('branch_id', $bId)->whereDate('date', '<=', $targetDate)->orderBy('date', 'desc')->first();
-            $startCash = $lastCap ? $lastCap->amount : 0;
-            $dateCash  = $lastCap ? $lastCap->date : '2000-01-01';
-            $capStocks = ($lastCap && $lastCap->forex_stocks) ? (is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks) : [];
+            // A. CARI SNAPSHOT TERDEKAT (Sebelum tanggal target)
+            $snapshot = MonthlyBalanceSnapshot::where('branch_id', $bId)
+                ->where(function ($q) use ($targetYear, $targetMonth) {
+                    $q->where('year', '<', $targetYear)
+                      ->orWhere(function ($sub) use ($targetYear, $targetMonth) {
+                          $sub->where('year', $targetYear)->where('month', '<', $targetMonth);
+                      });
+                })
+                ->orderBy('year', 'desc')
+                ->orderBy('month', 'desc')
+                ->first();
 
-            // 1. Agregasi Uang Tunai menggunakan SQL SUM (Aman, Cepat, Tanpa Looping PHP)
+            if ($snapshot) {
+                // Titik awal diambil dari Snapshot Bulan Kemarin
+                $startCash = (float) $snapshot->ending_cash;
+                $dateCash  = Carbon::createFromDate($snapshot->year, $snapshot->month, 1)->endOfMonth()->addDay()->format('Y-m-d');
+                $capStocks = $snapshot->forex_stocks ?? [];
+            } else {
+                // Fallback jika belum pernah ada snapshot: Gunakan InitialCapital lama
+                $lastCap   = InitialCapital::where('branch_id', $bId)->whereDate('date', '<=', $targetDate)->orderBy('date', 'desc')->first();
+                $startCash = $lastCap ? (float) $lastCap->amount : 0;
+                $dateCash  = $lastCap ? $lastCap->date->format('Y-m-d') : '2000-01-01';
+                $capStocks = ($lastCap && $lastCap->forex_stocks) ? (is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks) : [];
+            }
+
+            // 1. Agregasi Uang Tunai (Hanya dari tanggal checkpoint sampai targetDate)
             $cashFlow = DB::table('transactions')
                 ->where('status', 'done')
                 ->where('branch_id', $bId)
@@ -452,23 +526,31 @@ class MutationController extends Controller
                 ->groupBy('type')
                 ->pluck('total', 'type');
                 
-            $cashIn = $cashFlow['sell'] ?? 0;
+            $cashIn  = $cashFlow['sell'] ?? 0;
             $cashOut = $cashFlow['buy'] ?? 0;
             
-            $expenses = Expense::where('branch_id', $bId)->where('date', '>=', $dateCash)->where('date', '<', $targetDate)->sum('amount');
+            $expenses = Expense::where('branch_id', $bId)
+                ->where('date', '>=', $dateCash)
+                ->where('date', '<', $targetDate)
+                ->sum('amount');
             
-            $qMut = InternalMutation::where('branch_id', $bId)->where('transaction_date', '>=', $dateCash)->where('transaction_date', '<', $targetDate);
+            $qMut = InternalMutation::where('branch_id', $bId)
+                ->where('transaction_date', '>=', $dateCash)
+                ->where('transaction_date', '<', $targetDate);
             $bankToCash = (clone $qMut)->where('type', 'bank_to_cash')->sum('amount');
             $cashToBank = (clone $qMut)->where('type', 'cash_to_bank')->sum('amount');
             
-            $qEqMut = EquityMutation::where('branch_id', $bId)->where('date', '>=', $dateCash)->where('date', '<', $targetDate)->whereNotIn('account_id', $bankIds);
+            $qEqMut = EquityMutation::where('branch_id', $bId)
+                ->where('date', '>=', $dateCash)
+                ->where('date', '<', $targetDate)
+                ->whereNotIn('account_id', $bankIds);
             $eqSetorKas = (clone $qEqMut)->where('type', 'SETOR_MODAL')->sum('amount');
             $eqPriveKas = (clone $qEqMut)->where('type', 'PRIVE')->sum('amount');
             
             $branchEndCash = $startCash + $cashIn - $cashOut - $expenses + $bankToCash - $cashToBank + $eqSetorKas - $eqPriveKas;
             $totalCash += $branchEndCash;
 
-            // 2. Optimasi Valas: Eksekusi DB::table dan select hanya kolom yang dibutuhkan
+            // 2. Optimasi Valas (Hanya membaca rentang tanggal kecil)
             $trxGaps = DB::table('transactions')
                 ->where('status', 'done')
                 ->where('branch_id', $bId)
@@ -482,8 +564,8 @@ class MutationController extends Controller
             foreach ($allCurrencies as $curr) {
                 $code = $curr->code;
                 $sData = $capStocks[$code] ?? ['qty' => 0, 'rate' => 0];
-                $qty = $sData['qty'];
-                $avgRate = $sData['rate'];
+                $qty = (float) ($sData['qty'] ?? 0);
+                $avgRate = (float) ($sData['rate'] ?? 0);
                 
                 $trxGap = $trxGaps->get($code, collect()); 
                 
@@ -495,7 +577,7 @@ class MutationController extends Controller
                             $valBefore = $qty * $avgRate; 
                             $valNew = $t->total_idr; 
                             $totalQty = $qty + $t->amount_foreign;
-                            $avgRate = ($valBefore + $valNew) / $totalQty; 
+                            $avgRate = $totalQty > 0 ? (($valBefore + $valNew) / $totalQty) : 0; 
                         }
                         $qty += $t->amount_foreign;
                     } else { 

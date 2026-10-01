@@ -5,8 +5,9 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Services\AccountingService;
 use App\Models\Branch;
-use App\Models\JournalEntry; // Tambahkan ini
-use App\Models\JournalItem;  // Tambahkan ini
+use App\Models\JournalEntry;
+use App\Models\JournalItem; 
+use App\Services\SnapshotService;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 
@@ -41,11 +42,7 @@ class ClosingController extends Controller
 
         DB::beginTransaction();
         try {
-            // [FIXED] BERSIHKAN DULU JURNAL TUTUP BUKU LAMA (RE-CLOSING)
-            // Agar tidak double jika admin menekan tombol 2x
-            // Kita cari jurnal dengan deskripsi khas Closing
-            
-            // 1. Hapus Jurnal HPP Lama
+            // 1. Bersihkan Jurnal HPP Lama jika ada
             $oldHPP = JournalEntry::whereMonth('date', $month)
                 ->whereYear('date', $year)
                 ->where('description', 'LIKE', '%JURNAL HPP OTOMATIS%');
@@ -58,7 +55,7 @@ class ClosingController extends Controller
                 JournalEntry::whereIn('id', $oldHPPIds)->delete();
             }
 
-            // 2. Hapus Jurnal Penyusutan Lama
+            // 2. Bersihkan Jurnal Penyusutan Lama jika ada
             $oldDep = JournalEntry::whereMonth('date', $month)
                 ->whereYear('date', $year)
                 ->where('description', 'LIKE', '%PENYUSUTAN ASET%');
@@ -72,19 +69,22 @@ class ClosingController extends Controller
             }
 
             // ===========================================
-            // BARU GENERATE YANG BARU
+            // GENERATE ULANG PENYESUAIAN & KUNCI SALDO
             // ===========================================
             
-            // 1. Generate Jurnal HPP
+            // 1. Simpan Snapshot Saldo Akhir Bulan (Kas, Bank, Valas)
+            SnapshotService::generateMonthlySnapshot($month, $year, $branchId);
+
+            // 2. Generate Jurnal HPP
             $hppAmount = AccountingService::generateMonthlyHPPJournal($month, $year, $branchId);
 
-            // 2. Generate Jurnal Penyusutan
+            // 3. Generate Jurnal Penyusutan
             $depAmount = AccountingService::generateMonthlyDepreciation($month, $year, $branchId);
 
             DB::commit();
 
-            return back()->with('success', "Tutup Buku Periode $month/$year SELESAI! \n" .
-                "Data lama (jika ada) telah diperbarui. \n" .
+            return back()->with('success', "Tutup Buku Periode $month/$year SELESAI!\n" .
+                "Snapshot saldo akhir kas, bank, dan valas berhasil dikunci.\n" .
                 "Jurnal HPP: Rp " . number_format($hppAmount) . "\n" .
                 "Jurnal Penyusutan: Rp " . number_format($depAmount));
 
