@@ -17,13 +17,17 @@ class BackupController extends Controller
     // Proses Download Backup SQL ke Local
     public function download()
     {
+        // Naikkan batas memori dan waktu eksekusi agar tidak error pada data besar
+        ini_set('memory_limit', '512M');
+        set_time_limit(300);
+
         try {
             $databaseName = config('database.connections.mysql.database');
             $tables = DB::select('SHOW TABLES');
             $tableKey = 'Tables_in_' . $databaseName;
             
             $sqlScript  = "-- ==========================================\n";
-            $sqlScript .= "-- PT. Rupiah Dollar Valuta - Database Backup\n";
+            $sqlScript .= "--Database Backup\n";
             $sqlScript .= "-- Generated at: " . date('Y-m-d H:i:s') . "\n";
             $sqlScript .= "-- ==========================================\n\n";
             $sqlScript .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
@@ -36,8 +40,8 @@ class BackupController extends Controller
                 $sqlScript .= "DROP TABLE IF EXISTS `{$tableName}`;\n";
                 $sqlScript .= $createTable[0]->{'Create Table'} . ";\n\n";
 
-                // Ambil data tabel (DML)
-                $rows = DB::table($tableName)->get();
+                // PERBAIKAN: Gunakan cursor() agar data dibaca per baris (streaming) dan hemat RAM
+                $rows = DB::table($tableName)->cursor();
                 foreach ($rows as $row) {
                     $rowArray = (array) $row;
                     $columns = array_keys($rowArray);
