@@ -183,6 +183,13 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/ltkm', [ComplianceController::class, 'ltkmIndex'])->name('ltkm.index');
             Route::post('/ltkm/store', [ComplianceController::class, 'ltkmStore'])->name('ltkm.store');
         });
+
+        // MODULE: BACKUP & RECOVERY (LOCAL)
+        Route::prefix('admin/backup')->name('admin.backup.')->middleware([CheckRole::class.':admin,owner'])->group(function() {
+            Route::get('/', [App\Http\Controllers\BackupController::class, 'index'])->name('index');
+            Route::get('/download', [App\Http\Controllers\BackupController::class, 'download'])->name('download');
+            Route::post('/restore', [App\Http\Controllers\BackupController::class, 'restore'])->name('restore');
+        });
     });
 
     // ====================================================
