@@ -20,7 +20,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        if($this->app->environment('production')) {
+        $isHttps = request()->isSecure()
+            || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+
+        if ($this->app->environment('production') && $isHttps) {
             URL::forceScheme('https');
         }
     }
