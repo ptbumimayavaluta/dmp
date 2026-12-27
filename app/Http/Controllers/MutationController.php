@@ -515,7 +515,6 @@ class MutationController extends Controller
                 $capStocks = ($lastCap && $lastCap->forex_stocks) ? (is_string($lastCap->forex_stocks) ? json_decode($lastCap->forex_stocks, true) : $lastCap->forex_stocks) : [];
             }
 
-            // 1. Agregasi Uang Tunai (Hanya dari tanggal checkpoint sampai targetDate)
             $cashFlow = DB::table('transactions')
                 ->where('status', 'done')
                 ->where('branch_id', $bId)
